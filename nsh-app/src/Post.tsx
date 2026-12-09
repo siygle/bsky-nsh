@@ -266,6 +266,11 @@ export function FeedPost(props: { item: T.FeedViewPost; showThreadLine?: boolean
   };
   return (
     <View onPress={() => openThread(p().uri)} android={ripple()} class={`border-b border-border bg-background px-4 pb-2 pt-3 ${pressCls()}`}>
+      <If when={props.item.reason?.$type === "app.bsky.feed.defs#reasonPin"}>
+        <View class="mb-1 ml-10 flex-row items-center gap-1.5">
+          <Text class="text-[13px] font-medium text-muted-foreground">📌 Pinned</Text>
+        </View>
+      </If>
       <If when={reposter()}>
         {(by) => (
           <View class="mb-1 ml-10 flex-row items-center gap-1.5">

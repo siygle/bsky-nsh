@@ -99,6 +99,10 @@ function ProfileHeader(props: { profile: T.ProfileDetailed; tab: () => ProfileTa
   );
 }
 
+/** The pinned copy of a post is an item of its own: the feed lists the post again in its place. */
+const itemKey = (i: T.FeedViewPost) => i.post.uri + (i.reason?.by?.did ?? "") + (isPin(i) ? ":pin" : "");
+const isPin = (i: T.FeedViewPost) => i.reason?.$type === "app.bsky.feed.defs#reasonPin";
+
 function ProfileFeed(props: { profile: T.ProfileDetailed }) {
   const tab = signal<ProfileTab>("posts");
   const pager = createPager<T.FeedViewPost>(
@@ -106,16 +110,16 @@ function ProfileFeed(props: { profile: T.ProfileDetailed }) {
       const page =
         tab() === "likes"
           ? await api.getActorLikes(props.profile.did, cursor)
-          : await api.getAuthorFeed(props.profile.did, FILTERS[tab() as Exclude<ProfileTab, "likes">], cursor);
+          : await api.getAuthorFeed(props.profile.did, FILTERS[tab() as Exclude<ProfileTab, "likes">], cursor, tab() === "posts");
       return { items: page.feed, cursor: page.cursor };
     },
-    (i) => i.post.uri + (i.reason?.by?.did ?? ""),
+    itemKey,
   );
   return (
     <PagedList
       pager={pager}
       testID="profile-feed"
-      keyOf={(i) => i.post.uri + (i.reason?.by?.did ?? "")}
+      keyOf={itemKey}
       emptyText="No posts yet."
       onOpen={(i) => openThread(i.post.uri)}
       postOf={(i) => i.post}

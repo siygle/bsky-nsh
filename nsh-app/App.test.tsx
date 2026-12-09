@@ -466,3 +466,21 @@ test("post menu: the author deletes their post after confirming", async () => {
   expect(called("com.atproto.repo.deleteRecord")[0].body).toEqual({ repo: ALICE, collection: "app.bsky.feed.post", rkey: "p7" });
   await app.waitFor("text:Post deleted");
 });
+
+test("a profile shows its pinned post first, and the post again in its place", async () => {
+  const pinned = { ...postBy(bob, 1, "My pinned post"), reason: { $type: "app.bsky.feed.defs#reasonPin" } };
+  const { app, called } = await signedIn({
+    "app.bsky.actor.getProfile": () => ({ ...bob, followersCount: 1, followsCount: 2, postsCount: 2 }),
+    "app.bsky.feed.getAuthorFeed": () => ({ feed: [pinned, postBy(bob, 2), postBy(bob, 1, "My pinned post")] }),
+    "app.bsky.feed.getTimeline": () => ({ feed: [postBy(bob, 3)] }),
+  });
+  await app.waitFor("text:Post 3 by Bob");
+  await app.press("id:following-feed >> text:Bob >> nth=0");
+  await app.waitFor("text:📌 Pinned");
+  expect(called("app.bsky.feed.getAuthorFeed")[0].q.get("includePins")).toBe("true");
+  expect(app.count("id:profile-feed >> text:My pinned post")).toBe(2);
+  // Other tabs don't ask for it.
+  await app.press("label:Replies");
+  await app.waitUntil(() => called("app.bsky.feed.getAuthorFeed").some((c) => c.q.get("filter") === "posts_with_replies"));
+  expect(called("app.bsky.feed.getAuthorFeed").at(-1)!.q.get("includePins")).toBeNull();
+});

@@ -228,8 +228,11 @@ export function getTimeline(cursor?: string) {
 }
 export const getFeed = (feed: string, cursor?: string) =>
   xrpc<T.FeedPage>("GET", "app.bsky.feed.getFeed", { params: { feed, limit: 30, cursor } });
-export const getAuthorFeed = (actor: string, filter: string, cursor?: string) =>
-  xrpc<T.FeedPage>("GET", "app.bsky.feed.getAuthorFeed", { params: { actor, filter, limit: 30, cursor } });
+/** An account's posts; `includePins` puts its pinned post first (`reasonPin`). */
+export const getAuthorFeed = (actor: string, filter: string, cursor?: string, includePins = false) =>
+  xrpc<T.FeedPage>("GET", "app.bsky.feed.getAuthorFeed", {
+    params: { actor, filter, limit: 30, cursor, includePins: includePins || undefined },
+  });
 export const getActorLikes = (actor: string, cursor?: string) =>
   xrpc<T.FeedPage>("GET", "app.bsky.feed.getActorLikes", { params: { actor, limit: 30, cursor } });
 export const getPostThread = (uri: string) =>
