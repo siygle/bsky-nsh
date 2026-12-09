@@ -144,3 +144,6 @@ export function openComposer(state: ComposerState = {}) {
 
 /** Bumped after the user posts, so feeds refresh. */
 export const postedAt = signal(0);
+
+/** Bumped to put the keyboard in the search field (`/`). */
+export const searchFocus = signal(0);

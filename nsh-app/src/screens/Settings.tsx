@@ -3,10 +3,11 @@ import { AlertDialog } from "nsh/base";
 import * as api from "../api";
 import { pollUnread, stacks, tab } from "../state";
 import { Avatar } from "../ui";
+import { look, pressCls, ripple } from "../look";
 
 function Row(props: { label: string; detail?: string; destructive?: boolean; onPress: () => void }) {
   return (
-    <View role="button" accessibilityLabel={props.label} onPress={props.onPress} class="flex-row items-center border-b border-border px-4 py-4 active:bg-muted">
+    <View role="button" accessibilityLabel={props.label} onPress={props.onPress} android={ripple()} class={`flex-row items-center border-b border-border px-4 py-4 ${pressCls()}`}>
       <Text classList={{ "text-destructive": !!props.destructive, "text-foreground": !props.destructive }} class="flex-1 text-base">
         {props.label}
       </Text>
@@ -48,7 +49,7 @@ export function Settings() {
       <Row label="Privacy policy" onPress={() => openUrl("https://bsky.social/about/support/privacy-policy")} />
       <Row label="Terms of service" onPress={() => openUrl("https://bsky.social/about/support/tos")} />
       <Row label="Source code" detail="bluesky-social/social-app" onPress={() => openUrl("https://github.com/bluesky-social/social-app")} />
-      <Row label="About" detail={`v${appInfo().version} · NSH on ${platform.os}`} onPress={() => {}} />
+      <Row label="About" detail={`v${appInfo().version} · NSH on ${platform.os} · ${look()} look`} onPress={() => {}} />
       <If when={api.session()}>
         <Row label="Sign out" destructive onPress={signOut} />
       </If>

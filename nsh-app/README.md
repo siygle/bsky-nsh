@@ -22,6 +22,31 @@ nsh package --target android   # installable app (also ios, macos, linux, window
 Sign in with your handle and an **app password** (bsky.app → Settings → Privacy and security → App passwords).
 Signed out, the app reads the public AppView (`public.api.bsky.app`): Discover, threads, profiles and search all work.
 
+## Platform looks
+
+The app follows each platform's own conventions (`src/look.ts`), decided at run time:
+
+**Linux on Omarchy** (`src/omarchy.ts`): detected from Hyprland plus `~/.local/state/omarchy/current/theme/colors.toml`.
+- Colors come from the current Omarchy theme (accent, background, foreground, red/green/magenta for actions), with
+  control fills mixed as the Omarchy shell does (foreground at 8% hover, 18% selected). Light and dark themes both work.
+- Corners follow Hyprland's `decoration:rounding` (sharp on Omarchy's default), font follows `omarchy font set`.
+- Live: `omarchy theme set` / `omarchy font set` (inotifywait) and Hyprland `configreloaded` (socat) restyle the
+  running app; no polling.
+- Keyboard first: `j`/`k` cursor, `Enter` open, `l` like, `r` reply, `t` repost, `q` quote, `n` new post, `/` search,
+  `1`-`4` tabs, `[`/`]` feeds, `.` refresh, `Esc` back, `?` help. Key hints shown in the rail and buttons.
+- Navigation stays on screen at every width (icon rail when tiled narrow); notifications appear top-right framed in
+  the accent; dialogs are accent-bordered cards.
+
+**Android** (Material 3): system navigation bar, 16dp-corner FAB that rises above snackbars, bottom snackbars,
+ripples, full-screen composer with a close icon, outlined text fields, pill search bar, primary tabs with a full-width
+indicator, start-aligned top app bar, haptic tick on like.
+
+**Elsewhere**: the original Bluesky look.
+
+Screenshots: `nsh test Look.test.tsx --target gpui` (or `--target linux`) and `--target android` write to `/tmp/shots`.
+
+Linux needs `webkitgtk-6.0` for `nsh run` (GTK). Without it, `nsh run --target gpui` works.
+
 ## What's ported
 
 | Area | Original (RN) | NSH rewrite |

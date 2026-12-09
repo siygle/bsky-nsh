@@ -1,15 +1,21 @@
-// A paginated, pull-to-refresh feed on NSH's native recycling List.
-import { effect, List, signal, untracked, View, Text, type JSX } from "nsh";
+// A paginated, pull-to-refresh feed on NSH's native recycling List, with a keyboard cursor on the desktops.
+import { cleanup, context, effect, List, signal, Text, untracked, View, type JSX, type ListRef } from "nsh";
 import { ErrorText, Spinner } from "./ui";
 import { postedAt } from "./state";
+import { isDesktop, isOmarchy } from "./look";
+import { registerTarget } from "./keys";
+import type * as T from "./types";
 
-export interface Page<T> {
-  items: T[];
+export interface Page<I> {
+  items: I[];
   cursor?: string;
 }
 
-export function createPager<T>(load: (cursor?: string) => Promise<Page<T>>, key: (item: T) => string) {
-  const items = signal<T[]>([]);
+/** Whether the page holding a component is the one on screen (its tab's top page). */
+export const PageActive = context<() => boolean>(() => true);
+
+export function createPager<I>(load: (cursor?: string) => Promise<Page<I>>, key: (item: I) => string) {
+  const items = signal<I[]>([]);
   const cursor = signal<string | undefined>(undefined);
   const loading = signal(false);
   const refreshing = signal(false);
@@ -56,24 +62,68 @@ export function createPager<T>(load: (cursor?: string) => Promise<Page<T>>, key:
   };
 }
 
-export type Pager<T> = ReturnType<typeof createPager<T>>;
+export type Pager<I> = ReturnType<typeof createPager<I>>;
 
-export function PagedList<T>(props: {
-  pager: Pager<T>;
-  keyOf: (item: T) => string;
+export function PagedList<I>(props: {
+  pager: Pager<I>;
+  keyOf: (item: I) => string;
   header?: JSX.Element;
   emptyText?: string;
   testID?: string;
-  children: (item: () => T) => JSX.Element;
+  /** Besides its page: whether this list is the one showing (a sub-tab). */
+  visible?: () => boolean;
+  onOpen?: (item: I) => void;
+  postOf?: (item: I) => T.PostView | undefined;
+  children: (item: () => I) => JSX.Element;
 }) {
   const p = props.pager;
+  const pageActive = PageActive();
+  const selected = signal(-1);
+  let list: ListRef | undefined;
+
   // First load, and again whenever the user posts.
   effect(() => {
     postedAt();
-    untracked(() => p.reload());
+    untracked(() => {
+      selected.set(-1);
+      p.reload();
+    });
   });
+
+  if (isDesktop) {
+    const move = (delta: number) => {
+      const n = p.items().length;
+      if (!n) return;
+      const next = Math.max(0, Math.min(n - 1, selected() + delta));
+      selected.set(next);
+      list?.scrollToIndex({ index: next, animated: true, viewPosition: 0.3 });
+      if (next >= n - 3) p.more();
+    };
+    const current = () => p.items()[selected()];
+    cleanup(
+      registerTarget({
+        active: () => pageActive() && (props.visible?.() ?? true),
+        move,
+        open: () => {
+          const item = current();
+          if (item) props.onOpen?.(item);
+        },
+        post: () => {
+          const item = current();
+          return item && props.postOf?.(item);
+        },
+        refresh: () => {
+          selected.set(-1);
+          list?.scrollTo({ y: 0, animated: true });
+          p.refresh();
+        },
+      }),
+    );
+  }
+
   return (
     <List
+      ref={(r) => (list = r)}
       each={p.items()}
       testID={props.testID}
       keyExtractor={(i) => props.keyOf(i)}
@@ -98,7 +148,19 @@ export function PagedList<T>(props: {
         </If>
       }
     >
-      {(item) => props.children(item)}
+      {(item, index) => (
+        <View
+          classList={{
+            // The keyboard cursor: Omarchy marks the chosen row as its menus do, with a bar in the accent.
+            "border-l-2": isDesktop,
+            "border-l-primary bg-muted": selected() === index() && isOmarchy(),
+            "border-l-primary bg-muted/60": selected() === index() && !isOmarchy(),
+            "border-l-transparent": selected() !== index(),
+          }}
+        >
+          {props.children(item)}
+        </View>
+      )}
     </List>
   );
 }

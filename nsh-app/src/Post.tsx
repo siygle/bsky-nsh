@@ -1,5 +1,7 @@
 // A post: rich text, embeds and the action row. Used by feeds, threads and notifications.
 import { Image, openUrl, Text, token, View } from "nsh";
+import { Haptics } from "nsh/mobile";
+import { isMaterial, isOmarchy, pressCls, ripple } from "./look";
 import * as api from "./api";
 import { Avatar, displayName, Icon, type IconName } from "./ui";
 import { interactionOf, openComposer, openProfile, openThread, push, toggleLike, toggleRepost } from "./state";
@@ -33,7 +35,7 @@ function Images(props: { images: T.ImageView[] }) {
   const ratio = (img: T.ImageView) =>
     img.aspectRatio ? Math.max(0.6, Math.min(2.5, img.aspectRatio.width / img.aspectRatio.height)) : 1.5;
   return (
-    <View class="mt-2 flex-row flex-wrap gap-1 overflow-hidden rounded-xl">
+    <View class="mt-2 flex-row flex-wrap gap-1 overflow-hidden rounded-(--radius-card)">
       <Each of={props.images} key="index">
         {(img) => (
           <Image
@@ -62,7 +64,7 @@ function External(props: { ext: { uri: string; title: string; description: strin
     }
   };
   return (
-    <View onPress={() => openUrl(props.ext.uri)} class="mt-2 overflow-hidden rounded-xl border border-border active:opacity-80">
+    <View onPress={() => openUrl(props.ext.uri)} android={ripple()} class={`mt-2 overflow-hidden rounded-(--radius-card) border border-border ${pressCls()}`}>
       <If when={props.ext.thumb}>
         <Image src={props.ext.thumb!} class="bg-muted" style={{ width: "100%", aspectRatio: 1.91, objectFit: "cover" }} />
       </If>
@@ -88,7 +90,7 @@ function Quote(props: { rec: T.EmbedRecord }) {
     <If
       when={isPost()}
       else={
-        <View class="mt-2 rounded-xl border border-border p-3">
+        <View class="mt-2 rounded-(--radius-card) border border-border p-3">
           <Text class="text-sm text-muted-foreground">
             {r().$type.endsWith("viewBlocked") ? "Blocked post" : r().$type.endsWith("viewNotFound") ? "Deleted post" : "Embedded content"}
           </Text>
@@ -98,7 +100,7 @@ function Quote(props: { rec: T.EmbedRecord }) {
       {() => {
         const q = r() as Extract<T.EmbedRecord, { $type: "app.bsky.embed.record#viewRecord" }>;
         return (
-          <View onPress={() => openThread(q.uri)} class="mt-2 gap-1 rounded-xl border border-border p-3 active:bg-muted/50">
+          <View onPress={() => openThread(q.uri)} android={ripple()} class={`mt-2 gap-1 rounded-(--radius-card) border border-border p-3 ${pressCls()}`}>
             <View class="flex-row items-center gap-1.5">
               <Avatar src={q.author.avatar} size={18} />
               <Text class="line-clamp-1 shrink text-sm font-semibold text-foreground">
@@ -140,7 +142,7 @@ export function Embed(props: { embed: T.EmbedView }) {
     case "app.bsky.embed.video#view": {
       const v = e() as Extract<T.EmbedView, { $type: "app.bsky.embed.video#view" }>;
       return (
-        <View class="mt-2 overflow-hidden rounded-xl bg-black">
+        <View class="mt-2 overflow-hidden rounded-(--radius-card) bg-black">
           <Image
             src={v.thumbnail ?? ""}
             accessibilityLabel={v.alt || "Video"}
@@ -166,7 +168,8 @@ function Action(props: { icon: IconName; label: string; count?: number; color?: 
       accessibilityLabel={props.label}
       onPress={props.onPress}
       hitSlop={6}
-      class="flex-row items-center gap-1.5 rounded-full px-1.5 py-1 active:bg-muted"
+      android={ripple(true)}
+      class={`flex-row items-center gap-1.5 rounded-(--radius-pill) px-1.5 py-1 ${isMaterial() ? "" : "hover:bg-muted active:bg-muted"}`}
     >
       <Icon name={props.icon} size={18} color={props.color ?? token("muted-foreground")} />
       <Text class="min-w-4 text-[13px]" style={{ color: props.color ?? token("muted-foreground") }}>
@@ -193,7 +196,10 @@ export function PostActions(props: { post: T.PostView }) {
         label={i().like ? "Unlike" : "Like"}
         count={i().likeCount}
         color={i().like ? String(token("like")) : undefined}
-        onPress={() => toggleLike(props.post)}
+        onPress={() => {
+          if (!i().like) Haptics.impact("light");
+          toggleLike(props.post);
+        }}
       />
       <Action icon="pencil" label="Quote" onPress={() => openComposer({ quote: props.post })} />
     </View>
@@ -209,7 +215,7 @@ export function FeedPost(props: { item: T.FeedViewPost; showThreadLine?: boolean
     return parent && "author" in parent ? parent.author : undefined;
   };
   return (
-    <View onPress={() => openThread(p().uri)} class="border-b border-border bg-background px-4 pb-2 pt-3 active:bg-muted/40">
+    <View onPress={() => openThread(p().uri)} android={ripple()} class={`border-b border-border bg-background px-4 pb-2 pt-3 ${pressCls()}`}>
       <If when={reposter()}>
         {(by) => (
           <View class="mb-1 ml-10 flex-row items-center gap-1.5">

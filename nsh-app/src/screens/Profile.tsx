@@ -2,8 +2,9 @@ import { Image, resource, signal, Text, View } from "nsh";
 import * as api from "../api";
 import { createPager, PagedList } from "../Feed";
 import { FeedPost, RichText } from "../Post";
-import { push, showToast } from "../state";
-import { Avatar, displayName, ErrorText, PrimaryButton, Spinner } from "../ui";
+import { openThread, push, showToast } from "../state";
+import { isOmarchy } from "../look";
+import { Avatar, displayName, ErrorText, PrimaryButton, Spinner, TabStrip } from "../ui";
 import type * as T from "../types";
 
 type ProfileTab = "posts" | "replies" | "media" | "likes";
@@ -44,7 +45,7 @@ function ProfileHeader(props: { profile: T.ProfileDetailed; tab: () => ProfileTa
       </If>
       <View class="px-4">
         <View class="-mt-10 flex-row items-end justify-between">
-          <View class="rounded-full border-4 border-background">
+          <View class={`border-4 border-background ${isOmarchy() ? "rounded-(--radius)" : "rounded-full"}`}>
             <Avatar src={p().avatar} size={84} />
           </View>
           <If
@@ -91,20 +92,8 @@ function ProfileHeader(props: { profile: T.ProfileDetailed; tab: () => ProfileTa
           </View>
         </If>
       </View>
-      <View class="mt-3 flex-row border-b border-border">
-        <Each of={tabs()}>
-          {(t) => (
-            <View role="tab" accessibilityState={{ selected: props.tab() === t() }} onPress={() => props.setTab(t())} class="flex-1 items-center pt-3 active:bg-muted">
-              <Text
-                classList={{ "text-foreground": props.tab() === t(), "text-muted-foreground": props.tab() !== t() }}
-                class="pb-2.5 text-[15px] font-semibold"
-              >
-                {TAB_LABELS[t()]}
-              </Text>
-              <View class="h-[3px] w-10 rounded-full" classList={{ "bg-primary": props.tab() === t() }} />
-            </View>
-          )}
-        </Each>
+      <View class="mt-3">
+        <TabStrip tabs={tabs()} value={props.tab()} label={(t) => TAB_LABELS[t]} onChange={props.setTab} />
       </View>
     </View>
   );
@@ -128,6 +117,8 @@ function ProfileFeed(props: { profile: T.ProfileDetailed }) {
       testID="profile-feed"
       keyOf={(i) => i.post.uri + (i.reason?.by?.did ?? "")}
       emptyText="No posts yet."
+      onOpen={(i) => openThread(i.post.uri)}
+      postOf={(i) => i.post}
       header={
         <ProfileHeader
           profile={props.profile}

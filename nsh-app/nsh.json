@@ -18,5 +18,51 @@
   "statusBar": {
     "foreground": "auto"
   },
-  "icon": "assets/logo.png"
+  "icon": "assets/logo.png",
+  "capabilities": {
+    "network": {
+      "hosts": [
+        "*"
+      ]
+    },
+    "openUrl": {
+      "schemes": [
+        "https",
+        "http",
+        "mailto"
+      ]
+    },
+    "statusBar": true,
+    "clipboard": true,
+    "homeDir": true,
+    "windows": {
+      "kinds": [
+        "normal",
+        "dialog",
+        "popup"
+      ]
+    },
+    "fs": {
+      "read": [
+        "${homeDir}/.local/state/omarchy",
+        "${homeDir}/.config/fontconfig"
+      ],
+      "write": [
+        "${dataDir}"
+      ]
+    },
+    "process": {
+      "execute": [
+        "hyprctl",
+        "fc-match",
+        "inotifywait",
+        "socat"
+      ],
+      "env": [
+        "HYPRLAND_INSTANCE_SIGNATURE",
+        "XDG_RUNTIME_DIR",
+        "XDG_CURRENT_DESKTOP"
+      ]
+    }
+  }
 }

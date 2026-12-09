@@ -3,6 +3,7 @@ import * as api from "../api";
 import { createPager, PagedList } from "../Feed";
 import { FeedPost } from "../Post";
 import { openProfile, openThread, unread } from "../state";
+import { pressCls, ripple } from "../look";
 import { Avatar, displayName, Icon, type IconName } from "../ui";
 import type * as T from "../types";
 
@@ -50,7 +51,7 @@ function GroupRow(props: { g: Group; subjects: () => Record<string, T.PostView> 
   const subjectPost = () => (g().subject ? props.subjects()[g().subject!] : undefined);
   const onPress = () => (g().subject ? openThread(g().subject!) : openProfile(first().did));
   return (
-    <View onPress={onPress} classList={{ "bg-accent/40": !g().isRead }} class="flex-row gap-3 border-b border-border px-4 py-3 active:bg-muted/40">
+    <View onPress={onPress} classList={{ "bg-accent/40": !g().isRead }} android={ripple()} class={`flex-row gap-3 border-b border-border px-4 py-3 ${pressCls()}`}>
       <View class="w-[42px] items-end pt-1">
         <Icon name={ICONS[g().reason]?.[0] ?? "bell"} size={26} color={token((ICONS[g().reason]?.[1] ?? "primary") as "primary")} />
       </View>
@@ -109,7 +110,14 @@ export function Notifications() {
   );
 
   return (
-    <PagedList pager={pager} testID="notifications" keyOf={(g) => g.key} emptyText="No notifications yet.">
+    <PagedList
+      pager={pager}
+      testID="notifications"
+      keyOf={(g) => g.key}
+      emptyText="No notifications yet."
+      onOpen={(g) => (g.subject ? openThread(g.subject) : g.reason === "follow" ? openProfile(g.authors[0].did) : openThread(g.item.uri))}
+      postOf={(g) => posts()[g.item.uri]}
+    >
       {(g) =>
         g().reason === "reply" || g().reason === "mention" || g().reason === "quote" ? (
           <If when={posts()[g().item.uri]} else={<GroupRow g={g()} subjects={subjects} />}>

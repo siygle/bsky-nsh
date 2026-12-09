@@ -1,10 +1,11 @@
-import { signal, Text, View } from "nsh";
+import { effect, signal, Text, View, type InputRef } from "nsh";
 import { Input } from "nsh/base";
 import * as api from "../api";
 import { createPager, PagedList } from "../Feed";
 import { FeedPost } from "../Post";
-import { openProfile } from "../state";
-import { Avatar, displayName, Icon } from "../ui";
+import { openProfile, openThread, searchFocus } from "../state";
+import { isMaterial, isOmarchy, pressCls, ripple } from "../look";
+import { Avatar, displayName, Icon, Kbd, TabStrip } from "../ui";
 import type * as T from "../types";
 
 type Kind = "posts" | "people";
@@ -13,7 +14,7 @@ type Row = { kind: "post"; post: T.PostView } | { kind: "actor"; actor: T.Profil
 function ActorRow(props: { actor: T.ProfileView }) {
   const a = () => props.actor;
   return (
-    <View onPress={() => openProfile(a().did)} class="flex-row gap-3 border-b border-border px-4 py-3 active:bg-muted/40">
+    <View onPress={() => openProfile(a().did)} android={ripple()} class={`flex-row gap-3 border-b border-border px-4 py-3 ${pressCls()}`}>
       <Avatar src={a().avatar} />
       <View class="flex-1">
         <Text class="line-clamp-1 text-[15px] font-bold text-foreground">
@@ -52,6 +53,15 @@ export function Search(props: { initialQuery?: string }) {
     (r) => (r.kind === "post" ? r.post.uri : r.actor.did),
   );
 
+  let input: InputRef | undefined;
+  let seen = searchFocus();
+  effect(() => {
+    if (searchFocus() !== seen) {
+      seen = searchFocus();
+      input?.focus();
+    }
+  });
+
   const submit = () => {
     query.set(draft());
     pager.reload();
@@ -59,11 +69,20 @@ export function Search(props: { initialQuery?: string }) {
 
   return (
     <View class="flex-1 bg-background">
-      <View class="gap-2 border-b border-border p-3">
-        <View class="flex-row items-center gap-2 rounded-full bg-muted px-3.5">
-          <Icon name="search" size={18} />
+      <View classList={{ "gap-2 p-3": true, "border-b border-border": !isMaterial() }}>
+        <View
+          classList={{
+            // Material 3's search bar: a full pill on a tonal surface. Omarchy's: an outlined field, its corners the windows'.
+            "h-14 rounded-full bg-muted px-5": isMaterial(),
+            "h-9 rounded-(--radius) border border-input px-3 focus-within:border-primary": isOmarchy(),
+            "h-10 rounded-full bg-muted px-3.5": !isMaterial() && !isOmarchy(),
+          }}
+          class="flex-row items-center gap-2"
+        >
+          <Icon name="search" size={isOmarchy() ? 15 : 18} />
           <Input
-            class="h-10 flex-1 text-[15px] text-foreground placeholder:text-muted-foreground"
+            ref={(r) => (input = r)}
+            class="h-full flex-1 text-[15px] text-foreground placeholder:text-muted-foreground"
             placeholder="Search posts, people and #tags"
             value={draft()}
             onChange={({ value }) => draft.set(value)}
@@ -73,33 +92,27 @@ export function Search(props: { initialQuery?: string }) {
             autoCorrect={false}
             testID="search-input"
           />
-        </View>
-        <View class="flex-row gap-2">
-          <Each of={["posts", "people"] as Kind[]}>
-            {(k) => (
-              <View
-                role="tab"
-                accessibilityState={{ selected: kind() === k() }}
-                onPress={() => {
-                  kind.set(k());
-                  if (query()) pager.reload();
-                }}
-                classList={{ "bg-primary": kind() === k(), "bg-muted": kind() !== k() }}
-                class="rounded-full px-3.5 py-1.5"
-              >
-                <Text classList={{ "text-primary-foreground": kind() === k(), "text-foreground": kind() !== k() }} class="text-sm font-semibold">
-                  {k() === "posts" ? "Posts" : "People"}
-                </Text>
-              </View>
-            )}
-          </Each>
+          <If when={isOmarchy()}>
+            <Kbd keys="/" />
+          </If>
         </View>
       </View>
+      <TabStrip
+        tabs={["posts", "people"] as Kind[]}
+        value={kind()}
+        label={(k) => (k === "posts" ? "Posts" : "People")}
+        onChange={(k) => {
+          kind.set(k);
+          if (query()) pager.reload();
+        }}
+      />
       <PagedList
         pager={pager}
         testID="search-results"
         keyOf={(r) => (r.kind === "post" ? r.post.uri : r.actor.did)}
         emptyText={query() ? "No results." : "Search for posts, people and hashtags."}
+        onOpen={(r) => (r.kind === "post" ? openThread(r.post.uri) : openProfile(r.actor.did))}
+        postOf={(r) => (r.kind === "post" ? r.post : undefined)}
       >
         {(row) => (row().kind === "post" ? <FeedPost item={{ post: (row() as { post: T.PostView }).post }} /> : <ActorRow actor={(row() as { actor: T.ProfileView }).actor} />)}
       </PagedList>

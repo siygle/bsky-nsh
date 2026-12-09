@@ -1,4 +1,4 @@
-// Shared building blocks: icons, avatar, buttons, headers.
+// Shared building blocks: icons, avatar, buttons, headers. Each follows the platform's look (src/look.ts).
 import { Image, Text, token, View, type JSX } from "nsh";
 import defaultAvatar from "../assets/default-avatar.png";
 import home from "../assets/icons/home.svg";
@@ -18,6 +18,7 @@ import back from "../assets/icons/back.svg";
 import close from "../assets/icons/close.svg";
 import personPlus from "../assets/icons/person-plus.svg";
 import gear from "../assets/icons/gear.svg";
+import { isMaterial, isOmarchy, pressCls, ripple } from "./look";
 
 export const icons = {
   home, homeFill, search, searchFill, bell, bellFill, person, personFill,
@@ -29,19 +30,21 @@ export function Icon(props: { name: IconName; size?: number; color?: string }) {
   return (
     <Image
       src={icons[props.name]}
-      style={{ width: props.size ?? 20, height: props.size ?? 20, tintColor: props.color ?? token("foreground") }}
+      style={{ width: props.size ?? 20, height: props.size ?? 20, tintColor: props.color ?? String(token("foreground")) }}
     />
   );
 }
 
+/** Round on phones and the web; on Omarchy as round as the desktop's windows, so a sharp desktop gets square avatars. */
 export function Avatar(props: { src?: string; size?: number; onPress?: () => void }) {
+  const size = () => props.size ?? 42;
   return (
     <View onPress={props.onPress} class="active:opacity-80">
       <Image
         src={props.src || defaultAvatar}
         placeholder={defaultAvatar}
-        style={{ width: props.size ?? 42, height: props.size ?? 42, borderRadius: 999, objectFit: "cover" }}
-        class="bg-muted"
+        class={isOmarchy() ? "rounded-(--radius) bg-muted" : "rounded-full bg-muted"}
+        style={{ width: size(), height: size(), objectFit: "cover" }}
       />
     </View>
   );
@@ -53,6 +56,7 @@ export function PrimaryButton(props: {
   disabled?: boolean;
   variant?: "primary" | "secondary" | "outline";
   small?: boolean;
+  hint?: string;
 }) {
   const v = () => props.variant ?? "primary";
   return (
@@ -61,42 +65,74 @@ export function PrimaryButton(props: {
       accessibilityLabel={props.label}
       disabled={props.disabled}
       onPress={props.onPress}
+      android={ripple()}
       classList={{
-        "bg-primary active:bg-primary/85": v() === "primary",
-        "bg-secondary active:bg-secondary/70": v() === "secondary",
-        "border border-border active:bg-muted": v() === "outline",
-        "px-4 py-1.5": !!props.small,
-        "px-5 py-3": !props.small,
+        // Omarchy: the shell's controls are outlined, filled only when chosen; corners follow Hyprland.
+        "rounded-(--radius-pill)": true,
+        "bg-primary": v() === "primary",
+        "active:bg-primary/85 hover:bg-primary/90": v() === "primary" && !isMaterial(),
+        "bg-secondary": v() === "secondary" && !isOmarchy(),
+        "border border-input bg-muted hover:bg-accent": v() === "secondary" && isOmarchy(),
+        "border border-border": v() === "outline",
+        "active:bg-muted": v() === "outline" && !isMaterial(),
+        "px-3 py-1": !!props.small && isOmarchy(),
+        "px-4 py-1.5": !!props.small && !isOmarchy(),
+        "h-10 px-6": !props.small && isMaterial(),
+        "px-5 py-3": !props.small && !isMaterial(),
       }}
-      class="items-center justify-center rounded-full disabled:opacity-50"
+      class="flex-row items-center justify-center gap-2 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
     >
       <Text
         classList={{
           "text-primary-foreground": v() === "primary",
           "text-foreground": v() !== "primary",
-          "text-sm": !!props.small,
-          "text-base": !props.small,
+          "text-sm": !!props.small || isMaterial(),
+          "text-base": !props.small && !isMaterial(),
+          "font-medium tracking-wide": isMaterial(),
+          "font-semibold": !isMaterial(),
         }}
-        class="font-semibold"
       >
         {props.label}
+      </Text>
+      <If when={props.hint && isOmarchy()}>
+        <Kbd keys={props.hint!} onAccent={v() === "primary"} />
+      </If>
+    </View>
+  );
+}
+
+/** A key hint, as Omarchy's menus show them. */
+export function Kbd(props: { keys: string; onAccent?: boolean }) {
+  return (
+    <View
+      classList={{ "border-primary-foreground/40": !!props.onAccent, "border-input": !props.onAccent }}
+      class="rounded-[3px] border px-1"
+    >
+      <Text classList={{ "text-primary-foreground/80": !!props.onAccent, "text-muted-foreground": !props.onAccent }} class="font-mono text-[11px]">
+        {props.keys}
       </Text>
     </View>
   );
 }
 
-/** A page header for the desktops and the web (iOS and Android show the system's). */
+/** A page header for the desktops and the web (Android and iOS show the system's). */
 export function Header(props: { title: string; onBack?: () => void; right?: JSX.Element }) {
   return (
-    <View class="h-14 flex-row items-center gap-3 border-b border-border bg-background px-4">
+    <View
+      classList={{ "h-11": isOmarchy(), "h-14": !isOmarchy() }}
+      class="flex-row items-center gap-3 border-b border-border bg-background px-4"
+    >
       <If when={props.onBack}>
-        <View role="button" accessibilityLabel="Back" onPress={() => props.onBack?.()} class="rounded-full p-1.5 active:bg-muted">
-          <Icon name="back" size={20} />
+        <View role="button" accessibilityLabel="Back" onPress={() => props.onBack?.()} class={`rounded-(--radius-pill) p-1.5 ${pressCls("control")}`}>
+          <Icon name="back" size={isOmarchy() ? 16 : 20} />
         </View>
       </If>
-      <Text class="line-clamp-1 flex-1 text-lg font-bold text-foreground">
+      <Text classList={{ "text-sm font-semibold": isOmarchy(), "text-lg font-bold": !isOmarchy() }} class="line-clamp-1 flex-1 text-foreground">
         {props.title}
       </Text>
+      <If when={props.onBack && isOmarchy()}>
+        <Kbd keys="Esc" />
+      </If>
       {props.right}
     </View>
   );
@@ -119,6 +155,60 @@ export function ErrorText(props: { error: unknown; onRetry?: () => void }) {
       <If when={props.onRetry}>
         <PrimaryButton small variant="secondary" label="Try again" onPress={() => props.onRetry?.()} />
       </If>
+    </View>
+  );
+}
+
+/** A tab strip: Material's primary tabs on Android (indicator under the label, full width);
+ *  Omarchy's text tabs with a selected fill elsewhere on the desktop. */
+export function TabStrip<T extends string>(props: {
+  tabs: readonly T[];
+  value: T;
+  label: (t: T) => string;
+  onChange: (t: T) => void;
+  keys?: boolean;
+}) {
+  return (
+    <View
+      classList={{ "gap-1 px-3 py-2": isOmarchy() }}
+      class="flex-row border-b border-border bg-background"
+    >
+      <Each of={[...props.tabs]}>
+        {(t, i) => (
+          <View
+            role="tab"
+            accessibilityLabel={props.label(t())}
+            accessibilityState={{ selected: props.value === t() }}
+            onPress={() => props.onChange(t())}
+            android={ripple()}
+            classList={{ "bg-accent": isOmarchy() && props.value === t() }}
+            class={`flex-row items-center gap-2 ${isOmarchy() ? "rounded-(--radius) px-3 py-1 hover:bg-muted" : `flex-1 justify-center pt-3 ${pressCls()}`}`}
+          >
+            <View class="items-center">
+              <Text
+                classList={{
+                  "text-foreground": props.value === t(),
+                  "text-muted-foreground": props.value !== t(),
+                  "text-sm font-medium": isOmarchy() || isMaterial(),
+                  "text-[15px] font-semibold": !isOmarchy() && !isMaterial(),
+                  "pb-2.5": !isOmarchy(),
+                  "text-primary": isMaterial() && props.value === t(),
+                }}
+              >
+                {props.label(t())}
+              </Text>
+              <If when={!isOmarchy()}>
+                <View
+                  classList={{ "bg-primary": props.value === t(), "h-[3px] w-12 rounded-full": !isMaterial(), "h-[3px] w-full rounded-t-full": isMaterial() }}
+                />
+              </If>
+            </View>
+            <If when={isOmarchy() && props.keys}>
+              <Text class="font-mono text-[11px] text-muted-foreground">{i() + 1}</Text>
+            </If>
+          </View>
+        )}
+      </Each>
     </View>
   );
 }

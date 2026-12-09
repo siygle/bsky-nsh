@@ -1,9 +1,10 @@
 // The post composer, a native dialog (a sheet on phones).
-import { signal, Text, View } from "nsh";
+import { keymap, signal, Text, View } from "nsh";
 import { Dialog, Input } from "nsh/base";
 import * as api from "./api";
 import { composer, postedAt, showToast } from "./state";
-import { Avatar, displayName, PrimaryButton } from "./ui";
+import { Avatar, displayName, Icon, Kbd, PrimaryButton } from "./ui";
+import { isMaterial, isOmarchy, pressCls, ripple } from "./look";
 import type * as T from "./types";
 
 const MAX = 300;
@@ -45,21 +46,53 @@ export function Composer() {
     }
   };
 
+  // Desktops: Ctrl+Enter posts, as in the official web app.
+  keymap.bind("mod+enter", () => composer() && publish(), { when: "always" });
+
   return (
     <Dialog
       open={!!composer()}
       onOpenChange={(e) => !e.open && close()}
-      presentation="pageSheet"
-      backdropClass="bg-black/40"
-      class="m-auto h-full max-h-[640px] w-full max-w-[600px] bg-background md:h-auto md:rounded-2xl"
+      presentation={isMaterial() ? "fullScreen" : "pageSheet"}
+      animation={isOmarchy() ? "fade" : "slide"}
+      backdropClass={isOmarchy() ? "bg-background/50" : "bg-black/40"}
+      class={
+        isMaterial()
+          ? "h-full w-full bg-background"
+          : isOmarchy()
+            ? "m-auto w-full max-w-[600px] rounded-(--radius) border-2 border-primary bg-background"
+            : "m-auto h-full max-h-[640px] w-full max-w-[600px] bg-background md:h-auto md:rounded-2xl"
+      }
       accessibilityLabel="New post"
       testID="composer"
     >
-      <View class="flex-row items-center justify-between border-b border-border px-3 pb-2 pt-[calc(env(safe-area-inset-top)+8px)]">
-        <View role="button" onPress={close} class="rounded-full px-3 py-2 active:bg-muted">
-          <Text class="text-base text-primary">Cancel</Text>
-        </View>
-        <PrimaryButton small label={composer()?.replyTo ? "Reply" : "Post"} disabled={busy() || !text().trim() || over()} onPress={publish} />
+      <View
+        classList={{ "border-b border-border": !isMaterial() }}
+        class="flex-row items-center justify-between px-3 pb-2 pt-[calc(env(safe-area-inset-top)+8px)]"
+      >
+        <If
+          when={isMaterial()}
+          else={
+            <View role="button" accessibilityLabel="Cancel" onPress={close} class={`flex-row items-center gap-2 rounded-(--radius-pill) px-3 py-2 ${pressCls("control")}`}>
+              <Text classList={{ "text-primary text-base": !isOmarchy(), "text-muted-foreground text-sm": isOmarchy() }}>Cancel</Text>
+              <If when={isOmarchy()}>
+                <Kbd keys="Esc" />
+              </If>
+            </View>
+          }
+        >
+          {/* Material: a close icon at the start of a full-screen dialog's top bar. */}
+          <View role="button" accessibilityLabel="Cancel" onPress={close} android={ripple(true)} class="h-12 w-12 items-center justify-center">
+            <Icon name="close" size={22} />
+          </View>
+        </If>
+        <PrimaryButton
+          small
+          label={composer()?.replyTo ? "Reply" : "Post"}
+          hint="Ctrl+Enter"
+          disabled={busy() || !text().trim() || over()}
+          onPress={publish}
+        />
       </View>
       <If when={composer()?.replyTo}>
         {(p) => (
@@ -78,14 +111,15 @@ export function Composer() {
         multiline
         autoFocus
         testID="composer-input"
-        class="min-h-[160px] flex-1 p-4 text-lg text-foreground placeholder:text-muted-foreground"
+        classList={{ "flex-1": !isOmarchy(), "h-[220px]": isOmarchy() }}
+        class="min-h-[160px] p-4 text-lg text-foreground placeholder:text-muted-foreground"
         placeholder={composer()?.replyTo ? "Write your reply" : "What's up?"}
         value={text()}
         onChange={({ value }) => text.set(value)}
       />
       <If when={composer()?.quote}>
         {(q) => (
-          <View class="mx-4 mb-3 rounded-xl border border-border p-3">
+          <View class="mx-4 mb-3 rounded-(--radius-card) border border-border p-3">
             <Text class="text-sm font-bold text-foreground">{displayName(q().author)}</Text>
             <Text class="line-clamp-3 text-sm text-foreground">
               {q().record.text}
