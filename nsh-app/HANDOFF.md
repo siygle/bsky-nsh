@@ -158,10 +158,14 @@ Findings to report upstream to NSH (not app-side, no app change):
   `followOmarchy` stops at `detect()`. GUI check: the log no longer shows the cwd error.
 - (e) `.SystemUIFont` warning: the string `failed to load font … : .SystemUIFont` is in `nsh-gpui-host`
   (`gpui::text_system`); not in the app or theme.json. GPUI host.
-- (f) Omarchy rounding never applied on GPUI, live or after restart (OmaBot round 4, Lua-config Hyprland): app-side,
-  likely fix `e34fc8125`→ next commit. `src/omarchy.ts` asked `hyprctl -j getoption decoration:rounding` (colon).
-  With the Lua config the option is spelled `decoration.rounding`; the colon spelling answers "no such option"
-  (exit 0, not JSON), so the app fell back to 0. Now both spellings are tried, and `parseRounding` reads JSON and
-  plain-text output. Not yet confirmed on the VM (see the commands for OmaBot in the report). The live path is fine:
-  `hyprctl reload` emits `configreloaded`, which the socat watcher matches; `hyprctl eval` emits nothing, so an
-  eval-only change isn't picked up until the next reload or restart (Hyprland behaviour, not the app's).
+- (f) Omarchy rounding (OmaBot rounds 4–5, Hyprland 0.57.2, Lua config): app-side.
+  - The option-spelling guess in `8f9af6612` was wrong: on 0.57 both `decoration:rounding` and `decoration.rounding`
+    return 20, exit 0. That commit's other change was dropping the `-i 0` retry and returning 0 only when neither
+    read gives a value; `e34fc8125` had already stopped passing `cwd` to hyprctl. Either of those, or hyprctl just
+    answering in time (it has taken 3–5 s), could explain round 5's startup pass; the logs don't say which.
+  - Why 20→0 live passes but 0→20 fails: `rounding()` returned 0 on any failed read (timeout 2000 ms, non-zero exit,
+    unparsable output). A failure therefore looks like "square": correct when the target is 0, wrong when it is 20.
+    No caching in the app: `applyOmarchy` builds a new theme each time and `setTheme` replaces it whole.
+  - Fix (this commit): a failed read keeps the last good rounding (`keptRounding`); hyprctl timeout 2000 → 5000 ms;
+    on `configreloaded` the theme is read again after 150 ms and once more after 1 s (reload may still be settling);
+    `console.debug` lines for the value read and for failures.

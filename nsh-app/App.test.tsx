@@ -988,3 +988,12 @@ test("parseRounding: hyprctl getoption as JSON or plain text; no value for 'no s
   expect(parseRounding("unknown request")).toBe(undefined);
   expect(parseRounding("")).toBe(undefined);
 });
+
+test("keptRounding: a failed rounding read keeps the last good value, 0 only before any good read", async () => {
+  const { keptRounding, resetRounding } = await import("./src/omarchy");
+  resetRounding();
+  expect(keptRounding(undefined, undefined)).toBe(0);
+  expect(keptRounding(20, undefined)).toBe(20);
+  expect(keptRounding(undefined, 20)).toBe(20);
+  expect(keptRounding(0, 20)).toBe(0);
+});

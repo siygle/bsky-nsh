@@ -117,20 +117,40 @@ export function parseRounding(stdout: string): number | undefined {
   return m ? Math.max(0, Number(m[1])) : undefined;
 }
 
+/** The last rounding read successfully; a failed read keeps it rather than dropping to 0. */
+let lastRounding: number | undefined;
+
+/** Test hook: forget the last rounding read. */
+export function resetRounding() {
+  lastRounding = undefined;
+}
+
 /** Hyprland's window rounding. The option is `decoration:rounding` with the old (hyprlang) config and
- *  `decoration.rounding` with the Lua config (Hyprland 0.55+); each answers "no such option" for the other's
- *  spelling. `-j` gives JSON. */
+ *  `decoration.rounding` with the Lua config (Hyprland 0.55+); on Hyprland 0.57 both spellings answer. `-j` gives JSON.
+ *  hyprctl sometimes takes seconds or fails ("Hyprland IPC didn't respond in time"): then the last good value stays,
+ *  so a failed read never turns rounded corners square. */
 async function rounding(): Promise<number> {
   for (const option of ["decoration:rounding", "decoration.rounding"]) {
     try {
-      const r = await process.run("hyprctl", ["-j", "getoption", option], { timeoutMs: 2000 });
+      const r = await process.run("hyprctl", ["-j", "getoption", option], { timeoutMs: 5000 });
       const n = r.code === 0 ? parseRounding(r.stdout) : undefined;
-      if (n !== undefined) return n;
-    } catch {
-      // not Hyprland, or not granted
+      if (n !== undefined) {
+        if (n !== lastRounding) console.debug(`omarchy: rounding ${n} (${option})`);
+        lastRounding = n;
+        return n;
+      }
+      console.debug(`omarchy: no rounding in hyprctl getoption ${option} (exit ${r.code}): ${r.stdout.trim()}`);
+    } catch (e) {
+      // not Hyprland, not granted, or timed out
+      console.debug(`omarchy: hyprctl getoption ${option} failed`, e);
     }
   }
-  return 0;
+  return keptRounding(undefined, lastRounding);
+}
+
+/** A read's value, or the last good one when the read failed, or 0 before any good read. */
+export function keptRounding(read: number | undefined, previous: number | undefined): number {
+  return read ?? previous ?? 0;
 }
 
 async function desktopFont(): Promise<string | undefined> {
@@ -181,6 +201,13 @@ export async function followOmarchy() {
     // A theme switch replaces files in a burst; take the end of it.
     timer = setTimeout(() => applyOmarchy().catch((e) => console.warn("omarchy:", e)), 150);
   };
+  let retry = 0;
+  const againAndRetry = () => {
+    again();
+    clearTimeout(retry);
+    // A reload may still be settling when `configreloaded` arrives: read once more a little later.
+    retry = setTimeout(() => applyOmarchy().catch((e) => console.warn("omarchy:", e)), 1000);
+  };
 
   // Theme and font switches: `omarchy theme set` moves a new theme directory into place,
   // `omarchy font set` rewrites fontconfig's fonts.conf.
@@ -202,7 +229,7 @@ export async function followOmarchy() {
     try {
       const events = process.spawn("socat", ["-U", "-", `UNIX-CONNECT:${runtime}/hypr/${sig}/.socket2.sock`], { lines: true });
       events.on("stdout", (line) => {
-        if (line.startsWith("configreloaded")) again();
+        if (line.startsWith("configreloaded")) againAndRetry();
       });
       cleanup(() => events.kill());
     } catch (e) {
