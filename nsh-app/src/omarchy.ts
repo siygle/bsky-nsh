@@ -139,10 +139,10 @@ async function rounding(): Promise<number> {
         lastRounding = n;
         return n;
       }
-      console.debug(`omarchy: no rounding in hyprctl getoption ${option} (exit ${r.code}): ${r.stdout.trim()}`);
+      console.warn(`omarchy: no rounding in hyprctl getoption ${option} (exit ${r.code}): ${r.stdout.trim()}`);
     } catch (e) {
       // not Hyprland, not granted, or timed out
-      console.debug(`omarchy: hyprctl getoption ${option} failed`, e);
+      console.warn(`omarchy: hyprctl getoption ${option} failed`, e);
     }
   }
   return keptRounding(undefined, lastRounding);

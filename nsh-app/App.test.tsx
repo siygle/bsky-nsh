@@ -997,3 +997,54 @@ test("keptRounding: a failed rounding read keeps the last good value, 0 only bef
   expect(keptRounding(undefined, 20)).toBe(20);
   expect(keptRounding(0, 20)).toBe(0);
 });
+
+// ---- lists ----
+
+const LISTA = "at://did:plc:bob/app.bsky.graph.list/friends";
+const listView = (purpose: string, name = "Close friends") => ({
+  uri: purpose.endsWith("modlist") ? "at://did:plc:bob/app.bsky.graph.list/blocklist" : LISTA,
+  cid: "cl",
+  name,
+  purpose,
+  creator: bob,
+  description: "People I like",
+  listItemCount: 2,
+});
+
+test("profile Lists tab opens a list page: header and the members' posts", async () => {
+  const { app, called } = await signedIn({
+    "app.bsky.actor.getProfile": () => ({ ...me, followersCount: 0, followsCount: 0, postsCount: 0 }),
+    "app.bsky.feed.getAuthorFeed": () => ({ feed: [] }),
+    "app.bsky.graph.getLists": () => ({ lists: [listView("app.bsky.graph.defs#curatelist")] }),
+    "app.bsky.graph.getList": (q) => ({ list: listView("app.bsky.graph.defs#curatelist"), items: [], uri: q.get("list") }),
+    "app.bsky.feed.getListFeed": () => ({ feed: [postBy(bob, 7, "Post by a list member")] }),
+  });
+  await app.press("label:Profile");
+  await app.press("label:Lists");
+  await app.waitFor("label:List Close friends");
+  expect(called("app.bsky.graph.getLists")[0].q.get("actor")).toBe(ALICE);
+  await app.press("label:List Close friends");
+  await app.waitFor("id:list-page >> text:Post by a list member");
+  expect(app.shows("text:People I like")).toBe(true);
+  expect(app.shows("text:2 accounts")).toBe(true);
+  expect(called("app.bsky.feed.getListFeed")[0].q.get("list")).toBe(LISTA);
+  await app.back();
+  await app.waitFor("label:List Close friends");
+});
+
+test("a moderation list's page shows its members, not posts", async () => {
+  const { app, called } = await signedIn({
+    "app.bsky.actor.getProfile": () => ({ ...me, followersCount: 0, followsCount: 0, postsCount: 0 }),
+    "app.bsky.feed.getAuthorFeed": () => ({ feed: [] }),
+    "app.bsky.graph.getLists": () => ({ lists: [listView("app.bsky.graph.defs#modlist", "Spammers")] }),
+    "app.bsky.graph.getList": () => ({
+      list: listView("app.bsky.graph.defs#modlist", "Spammers"),
+      items: [{ uri: "at://x", subject: { ...bob, displayName: "Spammy Bob" } }],
+    }),
+  });
+  await app.press("label:Profile");
+  await app.press("label:Lists");
+  await app.press("label:Moderation list Spammers");
+  await app.waitFor("id:list-page >> text:Spammy Bob");
+  expect(called("app.bsky.feed.getListFeed").length).toBe(0);
+});

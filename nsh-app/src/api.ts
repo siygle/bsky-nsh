@@ -274,7 +274,13 @@ export const getFeedGenerators = (feeds: string[]) =>
 export const getListFeed = (list: string, cursor?: string) =>
   xrpc<T.FeedPage>("GET", "app.bsky.feed.getListFeed", { params: { list, limit: 30, cursor } });
 export const getList = (list: string) =>
-  xrpc<{ list: { uri: string; name: string } }>("GET", "app.bsky.graph.getList", { params: { list, limit: 1 } });
+  xrpc<{ list: T.ListView }>("GET", "app.bsky.graph.getList", { params: { list, limit: 1 } });
+/** The lists an account has made. */
+export const getActorLists = (actor: string, cursor?: string) =>
+  xrpc<{ lists: T.ListView[]; cursor?: string }>("GET", "app.bsky.graph.getLists", { params: { actor, limit: 30, cursor } });
+/** The accounts on a list. */
+export const getListMembers = (list: string, cursor?: string) =>
+  xrpc<{ items: { subject: T.ProfileView }[]; cursor?: string }>("GET", "app.bsky.graph.getList", { params: { list, limit: 30, cursor } });
 export const resolveHandle = (handle: string) =>
   xrpc<{ did: string }>("GET", "com.atproto.identity.resolveHandle", { params: { handle } });
 

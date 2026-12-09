@@ -17,7 +17,8 @@ export type Route =
   | { name: "feedPrefs" }
   | { name: "threadPrefs" }
   | { name: "languages" }
-  | { name: "mutedWords" };
+  | { name: "mutedWords" }
+  | { name: "list"; uri: string };
 
 /** Lists of accounts: an account's followers and follows; who liked or reposted a post; the user's mutes and blocks. */
 export type PeopleKind = "followers" | "follows" | "likes" | "reposts" | "mutes" | "blocks";
@@ -37,6 +38,7 @@ export const nav = () => stacks[tab()];
 export const push = (r: Route) => nav().push(r);
 export const pop = () => nav().pop();
 export const openProfile = (actor: string) => push({ name: "profile", actor });
+export const openList = (uri: string) => push({ name: "list", uri });
 export const openThread = (uri: string) => push({ name: "thread", uri });
 
 /** Switching to the tab already shown goes back to its first page, as the official app does. */

@@ -169,3 +169,6 @@ Findings to report upstream to NSH (not app-side, no app change):
   - Fix (this commit): a failed read keeps the last good rounding (`keptRounding`); hyprctl timeout 2000 → 5000 ms;
     on `configreloaded` the theme is read again after 150 ms and once more after 1 s (reload may still be settling);
     `console.debug` lines for the value read and for failures.
+  - Verified by OmaBot round 6 at `0af521bc6`: startup with rounding 20, live 20→0 and 0→20 all pass. App
+    `console.debug` is not shown on nsh 0.9.0 (not even with `-v`), so the failure lines (no value in the output,
+    hyprctl failed or timed out) are `console.warn` and show; only the success line `omarchy: rounding N` stays `debug`.

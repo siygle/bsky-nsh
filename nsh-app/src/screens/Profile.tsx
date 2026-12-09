@@ -3,14 +3,15 @@ import { AlertDialog } from "nsh/base";
 import * as api from "../api";
 import { createPager, PagedList } from "../Feed";
 import { FeedPost, RichText } from "../Post";
-import { openThread, profileSavedAt, push, showToast } from "../state";
+import { openList, openThread, profileSavedAt, push, showToast } from "../state";
+import { ListRow } from "./Lists";
 import { isOmarchy, pressCls } from "../look";
 import { Avatar, displayName, ErrorText, Icon, PrimaryButton, Spinner, TabStrip } from "../ui";
 import type * as T from "../types";
 
-type ProfileTab = "posts" | "replies" | "media" | "likes";
-const TAB_LABELS: Record<ProfileTab, string> = { posts: "Posts", replies: "Replies", media: "Media", likes: "Likes" };
-const FILTERS: Record<Exclude<ProfileTab, "likes">, string> = {
+type ProfileTab = "posts" | "replies" | "media" | "likes" | "lists";
+const TAB_LABELS: Record<ProfileTab, string> = { posts: "Posts", replies: "Replies", media: "Media", likes: "Likes", lists: "Lists" };
+const FILTERS: Record<Exclude<ProfileTab, "likes" | "lists">, string> = {
   posts: "posts_and_author_threads",
   replies: "posts_with_replies",
   media: "posts_with_media",
@@ -20,7 +21,7 @@ function ProfileHeader(props: { profile: T.ProfileDetailed; tab: () => ProfileTa
   const p = () => props.profile;
   const following = signal<string | undefined>(p().viewer?.following);
   const isMe = () => api.session()?.did === p().did;
-  const tabs = (): ProfileTab[] => (isMe() ? ["posts", "replies", "media", "likes"] : ["posts", "replies", "media"]);
+  const tabs = (): ProfileTab[] => (isMe() ? ["posts", "replies", "media", "likes", "lists"] : ["posts", "replies", "media", "lists"]);
 
   const toggleFollow = async () => {
     if (!api.session()) return showToast("Sign in to follow");
@@ -174,18 +175,26 @@ function ProfileHeader(props: { profile: T.ProfileDetailed; tab: () => ProfileTa
   );
 }
 
+/** A profile's list: posts, or (the Lists tab) the account's lists. */
+type ProfileItem = T.FeedViewPost | T.ListView;
+const isList = (i: ProfileItem): i is T.ListView => "purpose" in i;
+
 /** The pinned copy of a post is an item of its own: the feed lists the post again in its place. */
-const itemKey = (i: T.FeedViewPost) => i.post.uri + (i.reason?.by?.did ?? "") + (isPin(i) ? ":pin" : "");
+const itemKey = (i: ProfileItem) => (isList(i) ? i.uri : i.post.uri + (i.reason?.by?.did ?? "") + (isPin(i) ? ":pin" : ""));
 const isPin = (i: T.FeedViewPost) => i.reason?.$type === "app.bsky.feed.defs#reasonPin";
 
 function ProfileFeed(props: { profile: T.ProfileDetailed }) {
   const tab = signal<ProfileTab>("posts");
-  const pager = createPager<T.FeedViewPost>(
+  const pager = createPager<ProfileItem>(
     async (cursor) => {
+      if (tab() === "lists") {
+        const r = await api.getActorLists(props.profile.did, cursor);
+        return { items: r.lists, cursor: r.cursor };
+      }
       const page =
         tab() === "likes"
           ? await api.getActorLikes(props.profile.did, cursor)
-          : await api.getAuthorFeed(props.profile.did, FILTERS[tab() as Exclude<ProfileTab, "likes">], cursor, tab() === "posts");
+          : await api.getAuthorFeed(props.profile.did, FILTERS[tab() as keyof typeof FILTERS], cursor, tab() === "posts");
       return { items: page.feed, cursor: page.cursor };
     },
     itemKey,
@@ -195,9 +204,9 @@ function ProfileFeed(props: { profile: T.ProfileDetailed }) {
       pager={pager}
       testID="profile-feed"
       keyOf={itemKey}
-      emptyText="No posts yet."
-      onOpen={(i) => openThread(i.post.uri)}
-      postOf={(i) => i.post}
+      emptyText={tab() === "lists" ? "No lists yet." : "No posts yet."}
+      onOpen={(i) => (isList(i) ? openList(i.uri) : openThread(i.post.uri))}
+      postOf={(i) => (isList(i) ? undefined : i.post)}
       header={
         <ProfileHeader
           profile={props.profile}
@@ -209,7 +218,7 @@ function ProfileFeed(props: { profile: T.ProfileDetailed }) {
         />
       }
     >
-      {(item) => <FeedPost item={item()} />}
+      {(item) => (isList(item()) ? <ListRow list={item() as T.ListView} /> : <FeedPost item={item() as T.FeedViewPost} />)}
     </PagedList>
   );
 }

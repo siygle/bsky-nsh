@@ -129,6 +129,18 @@ export interface SavedFeed {
   pinned: boolean;
 }
 
+/** A list of accounts: a curated list (its members' posts make a feed) or a moderation list. */
+export interface ListView {
+  uri: string;
+  cid: string;
+  name: string;
+  purpose: "app.bsky.graph.defs#curatelist" | "app.bsky.graph.defs#modlist" | string;
+  creator: ProfileView;
+  description?: string;
+  avatar?: string;
+  listItemCount?: number;
+}
+
 export interface GeneratorView {
   uri: string;
   cid: string;
