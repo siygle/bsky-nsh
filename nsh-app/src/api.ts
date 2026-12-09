@@ -258,6 +258,10 @@ export const getRepostedBy = (uri: string, cursor?: string) =>
   xrpc<{ repostedBy: T.ProfileView[]; cursor?: string }>("GET", "app.bsky.feed.getRepostedBy", { params: { uri, limit: 50, cursor } });
 export const getQuotes = (uri: string, cursor?: string) =>
   xrpc<{ posts: T.PostView[]; cursor?: string }>("GET", "app.bsky.feed.getQuotes", { params: { uri, limit: 30, cursor } });
+export const getMutes = (cursor?: string) =>
+  xrpc<{ mutes: T.ProfileView[]; cursor?: string }>("GET", "app.bsky.graph.getMutes", { params: { limit: 50, cursor } });
+export const getBlocks = (cursor?: string) =>
+  xrpc<{ blocks: T.ProfileView[]; cursor?: string }>("GET", "app.bsky.graph.getBlocks", { params: { limit: 50, cursor } });
 export const resolveHandle = (handle: string) =>
   xrpc<{ did: string }>("GET", "com.atproto.identity.resolveHandle", { params: { handle } });
 
@@ -285,6 +289,10 @@ export function deleteRecord(uri: string) {
 export const like = (p: T.PostView) => createRecord("app.bsky.feed.like", { subject: { uri: p.uri, cid: p.cid } });
 export const repost = (p: T.PostView) => createRecord("app.bsky.feed.repost", { subject: { uri: p.uri, cid: p.cid } });
 export const follow = (did: string) => createRecord("app.bsky.graph.follow", { subject: did });
+/** A block is a public record; muting is private, kept by the AppView. */
+export const block = (did: string) => createRecord("app.bsky.graph.block", { subject: did });
+export const mute = (actor: string) => (requireDid(), xrpc("POST", "app.bsky.graph.muteActor", { body: { actor } }));
+export const unmute = (actor: string) => (requireDid(), xrpc("POST", "app.bsky.graph.unmuteActor", { body: { actor } }));
 
 export async function post(text: string, reply?: { root: T.StrongRef; parent: T.StrongRef }, quote?: T.StrongRef) {
   const facets = await detectFacets(text);

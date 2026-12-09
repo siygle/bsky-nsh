@@ -1,7 +1,7 @@
 import { appInfo, openUrl, platform, Text, View } from "nsh";
 import { AlertDialog } from "nsh/base";
 import * as api from "../api";
-import { pollUnread, stacks, tab } from "../state";
+import { pollUnread, push, stacks, tab } from "../state";
 import { Avatar } from "../ui";
 import { look, pressCls, ripple } from "../look";
 
@@ -45,6 +45,10 @@ export function Settings() {
             </View>
           </View>
         )}
+      </If>
+      <If when={api.session()}>
+        <Row label="Muted accounts" onPress={() => push({ name: "people", kind: "mutes", subject: "" })} />
+        <Row label="Blocked accounts" onPress={() => push({ name: "people", kind: "blocks", subject: "" })} />
       </If>
       <Row label="Privacy policy" onPress={() => openUrl("https://bsky.social/about/support/privacy-policy")} />
       <Row label="Terms of service" onPress={() => openUrl("https://bsky.social/about/support/tos")} />

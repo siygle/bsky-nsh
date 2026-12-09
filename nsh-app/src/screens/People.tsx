@@ -11,6 +11,8 @@ export const PEOPLE_TITLES: Record<PeopleKind, string> = {
   follows: "Following",
   likes: "Liked by",
   reposts: "Reposted by",
+  mutes: "Muted accounts",
+  blocks: "Blocked accounts",
 };
 
 const LOADERS: Record<PeopleKind, (subject: string, cursor?: string) => Promise<Page<T.ProfileView>>> = {
@@ -30,6 +32,14 @@ const LOADERS: Record<PeopleKind, (subject: string, cursor?: string) => Promise<
     const r = await api.getRepostedBy(s, c);
     return { items: r.repostedBy, cursor: r.cursor };
   },
+  mutes: async (_, c) => {
+    const r = await api.getMutes(c);
+    return { items: r.mutes, cursor: r.cursor };
+  },
+  blocks: async (_, c) => {
+    const r = await api.getBlocks(c);
+    return { items: r.blocks, cursor: r.cursor };
+  },
 };
 
 const EMPTY: Record<PeopleKind, string> = {
@@ -37,6 +47,8 @@ const EMPTY: Record<PeopleKind, string> = {
   follows: "Not following anyone yet.",
   likes: "Nobody has liked this yet.",
   reposts: "Nobody has reposted this yet.",
+  mutes: "You haven't muted any accounts.",
+  blocks: "You haven't blocked any accounts.",
 };
 
 export function People(props: { kind: PeopleKind; subject: string }) {

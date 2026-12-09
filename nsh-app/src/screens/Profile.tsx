@@ -1,10 +1,11 @@
-import { Image, resource, signal, Text, View } from "nsh";
+import { Clipboard, Image, resource, signal, Text, View } from "nsh";
+import { AlertDialog } from "nsh/base";
 import * as api from "../api";
 import { createPager, PagedList } from "../Feed";
 import { FeedPost, RichText } from "../Post";
 import { openThread, push, showToast } from "../state";
-import { isOmarchy } from "../look";
-import { Avatar, displayName, ErrorText, PrimaryButton, Spinner, TabStrip } from "../ui";
+import { isOmarchy, pressCls } from "../look";
+import { Avatar, displayName, ErrorText, Icon, PrimaryButton, Spinner, TabStrip } from "../ui";
 import type * as T from "../types";
 
 type ProfileTab = "posts" | "replies" | "media" | "likes";
@@ -38,6 +39,60 @@ function ProfileHeader(props: { profile: T.ProfileDetailed; tab: () => ProfileTa
     }
   };
 
+  const muted = signal(!!p().viewer?.muted);
+  const blocking = signal<string | undefined>(p().viewer?.blocking);
+
+  const menu = async () => {
+    const { action } = await AlertDialog.show({
+      title: `@${p().handle}`,
+      presentation: "actionSheet",
+      actions: [
+        { label: "Copy link to profile", id: "link" },
+        ...(api.session()
+          ? [
+              { label: muted() ? "Unmute account" : "Mute account", id: "mute" },
+              blocking()
+                ? { label: "Unblock account", id: "unblock" }
+                : { label: "Block account", role: "destructive" as const, id: "block" },
+            ]
+          : []),
+        { label: "Cancel", role: "cancel" as const, id: "cancel" },
+      ],
+    });
+    try {
+      if (action === "link") {
+        await Clipboard.writeText(`https://bsky.app/profile/${p().handle}`);
+        showToast("Copied to clipboard");
+      } else if (action === "mute") {
+        const was = muted();
+        muted.set(!was);
+        await (was ? api.unmute(p().did) : api.mute(p().did));
+        showToast(was ? "Account unmuted" : "Account muted");
+      } else if (action === "block") {
+        const { action: ok } = await AlertDialog.show({
+          title: "Block account?",
+          description: "Blocked accounts cannot reply in your threads, mention you, or otherwise interact with you.",
+          actions: [
+            { label: "Cancel", role: "cancel", id: "cancel" },
+            { label: "Block", role: "destructive", id: "block" },
+          ],
+        });
+        if (ok !== "block") return;
+        blocking.set((await api.block(p().did)).uri);
+        showToast("Account blocked");
+      } else if (action === "unblock") {
+        const uri = blocking()!;
+        blocking.set(undefined);
+        await api.deleteRecord(uri);
+        showToast("Account unblocked");
+      }
+    } catch (e) {
+      muted.set(!!p().viewer?.muted);
+      blocking.set(p().viewer?.blocking);
+      showToast((e as Error).message);
+    }
+  };
+
   return (
     <View class="bg-background">
       <If when={p().banner} else={<View class="h-32 bg-primary/30" />}>
@@ -51,12 +106,19 @@ function ProfileHeader(props: { profile: T.ProfileDetailed; tab: () => ProfileTa
           <If
             when={isMe()}
             else={
-              <PrimaryButton
-                small
-                variant={following() ? "secondary" : "primary"}
-                label={following() ? "Following" : "+ Follow"}
-                onPress={toggleFollow}
-              />
+              <View class="flex-row items-center gap-2">
+                <If when={!blocking()}>
+                  <PrimaryButton
+                    small
+                    variant={following() ? "secondary" : "primary"}
+                    label={following() ? "Following" : "+ Follow"}
+                    onPress={toggleFollow}
+                  />
+                </If>
+                <View role="button" accessibilityLabel="More options" onPress={menu} class={`rounded-(--radius-pill) border border-border p-1.5 ${pressCls()}`}>
+                  <Icon name="dots" size={18} />
+                </View>
+              </View>
             }
           >
             <PrimaryButton small variant="secondary" label="Settings" onPress={() => push({ name: "settings" })} />
@@ -74,6 +136,11 @@ function ProfileHeader(props: { profile: T.ProfileDetailed; tab: () => ProfileTa
           <Text class="text-[15px] text-muted-foreground">
             @{p().handle}
           </Text>
+          <If when={muted() || blocking()}>
+            <View class="rounded bg-muted px-1.5 py-0.5">
+              <Text class="text-xs text-muted-foreground">{blocking() ? "Blocked" : "Muted"}</Text>
+            </View>
+          </If>
         </View>
         <View class="mt-2 flex-row gap-3">
           <Text class="text-sm text-muted-foreground active:opacity-60" onPress={() => push({ name: "people", kind: "followers", subject: p().did })}>

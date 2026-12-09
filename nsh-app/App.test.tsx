@@ -528,3 +528,50 @@ test("a post's counts open who liked it, who reposted it, and its quotes", async
   await app.waitFor("id:quotes >> text:Quoting Bob");
   expect(called("app.bsky.feed.getQuotes")[0].q.get("uri")).toBe(p.post.uri);
 });
+
+test("mute, block and unblock an account from its profile", async () => {
+  const { app, called } = await signedIn({
+    "app.bsky.actor.getProfile": () => ({ ...bob, followersCount: 0, followsCount: 0, postsCount: 0, viewer: {} }),
+    "app.bsky.feed.getTimeline": () => ({ feed: [postBy(bob, 3)] }),
+    "app.bsky.graph.muteActor": () => ({}),
+    "com.atproto.repo.createRecord": (_, b) => ({ uri: `at://${ALICE}/${b.collection}/blk1`, cid: "x" }),
+    "com.atproto.repo.deleteRecord": () => ({}),
+  });
+  await app.press("id:following-feed >> text:Bob >> nth=0");
+  await app.waitFor("text:@bob.test");
+  const choose = (first: string, then = "Cancel") => app.onDialog((d) => (d.title === "@bob.test" ? first : then));
+
+  choose("Mute account");
+  await app.press("label:More options");
+  await app.waitUntil(() => called("app.bsky.graph.muteActor").length === 1);
+  expect(called("app.bsky.graph.muteActor")[0].body).toEqual({ actor: bob.did });
+  await app.waitFor("text:Muted");
+
+  choose("Block account", "Block");
+  await app.press("label:More options");
+  await app.waitUntil(() => called("com.atproto.repo.createRecord").length === 1);
+  expect(called("com.atproto.repo.createRecord")[0].body).toMatchObject({ repo: ALICE, collection: "app.bsky.graph.block", record: { subject: bob.did } });
+  await app.waitFor("text:Blocked");
+  expect(app.shows("label:+ Follow")).toBe(false);
+
+  choose("Unblock account");
+  await app.press("label:More options");
+  await app.waitUntil(() => called("com.atproto.repo.deleteRecord").length === 1);
+  expect(called("com.atproto.repo.deleteRecord")[0].body).toEqual({ repo: ALICE, collection: "app.bsky.graph.block", rkey: "blk1" });
+  await app.waitFor("label:+ Follow");
+});
+
+test("Settings lists muted and blocked accounts", async () => {
+  const { app } = await signedIn({
+    "app.bsky.actor.getProfile": () => ({ ...me, followersCount: 0, followsCount: 0, postsCount: 0 }),
+    "app.bsky.graph.getMutes": () => ({ mutes: [{ ...bob, viewer: { muted: true } }] }),
+    "app.bsky.graph.getBlocks": () => ({ blocks: [{ did: "did:plc:eve", handle: "eve.test", displayName: "Eve" }] }),
+  });
+  await app.press("label:Profile");
+  await app.press("label:Settings");
+  await app.press("label:Muted accounts");
+  await app.waitFor("id:people-mutes >> text:Bob");
+  await app.back();
+  await app.press("label:Blocked accounts");
+  await app.waitFor("id:people-blocks >> text:Eve");
+});

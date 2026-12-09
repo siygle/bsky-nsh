@@ -11,7 +11,7 @@ export interface ProfileView {
   displayName?: string;
   avatar?: string;
   description?: string;
-  viewer?: { following?: string; followedBy?: string; muted?: boolean; blockedBy?: boolean };
+  viewer?: { following?: string; followedBy?: string; muted?: boolean; blockedBy?: boolean; blocking?: string };
 }
 
 export interface ProfileDetailed extends ProfileView {

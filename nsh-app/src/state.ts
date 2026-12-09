@@ -13,8 +13,8 @@ export type Route =
   | { name: "people"; kind: PeopleKind; subject: string }
   | { name: "quotes"; uri: string };
 
-/** Lists of accounts: an account's followers and follows; who liked or reposted a post. */
-export type PeopleKind = "followers" | "follows" | "likes" | "reposts";
+/** Lists of accounts: an account's followers and follows; who liked or reposted a post; the user's mutes and blocks. */
+export type PeopleKind = "followers" | "follows" | "likes" | "reposts" | "mutes" | "blocks";
 
 export type Tab = "home" | "search" | "notifications" | "profile";
 export const TABS: Tab[] = ["home", "search", "notifications", "profile"];
