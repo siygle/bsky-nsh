@@ -725,3 +725,16 @@ test("edit profile: a bio over 256 characters can't be saved", async () => {
   expect(app.enabled("label:Save changes")).toBe(false);
   expect(app.texts()).toContain("257/256");
 });
+
+test("signed out, Settings is reachable from the sign-in screen (appearance without an account)", async () => {
+  const app = await open("./App.tsx", { network, platform: "linux" });
+  await app.press("label:Profile");
+  await app.waitFor("text:Sign in to Bluesky");
+  await app.press("label:Settings");
+  await app.waitFor("label:Appearance");
+  expect(app.shows("label:Sign out")).toBe(false);
+  expect(app.shows("label:Saved posts")).toBe(false);
+  app.onDialog((d) => (d.title === "Appearance" ? "Dark" : null));
+  await app.press("label:Appearance");
+  await app.waitUntil(() => app.storage()["bsky.appearance"] === "dark");
+});

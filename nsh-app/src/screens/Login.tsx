@@ -1,6 +1,7 @@
 import { Image, openUrl, signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
 import * as api from "../api";
+import { push } from "../state";
 import { PrimaryButton } from "../ui";
 import { fieldCls } from "../look";
 import logo from "../../assets/logo.png";
@@ -76,6 +77,7 @@ export function Login() {
             <PrimaryButton variant="secondary" label="Cancel" onPress={cancel} />
           </View>
         </If>
+        <PrimaryButton small variant="outline" label="Settings" onPress={() => push({ name: "settings" })} />
       </View>
     </View>
   );
