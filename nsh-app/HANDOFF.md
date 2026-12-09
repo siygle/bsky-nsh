@@ -92,13 +92,13 @@ One local commit per feature; each adds headless tests (stubbed network) to `App
 
 | # | Feature (RN) | Stable in RN | nsh-app | Notes |
 |---|---|---|---|---|
-| 1 | Post menu: copy link, copy text, translate, delete own post | yes | migrated | `AlertDialog` action sheet, `Clipboard`, `openUrl` |
-| 2 | Pinned post on profiles | yes | migrated | `getAuthorFeed includePins`, `reasonPin` |
-| 3 | Followers / Following lists (`ProfileFollowers`, `ProfileFollows`) | yes | migrated | `app.bsky.graph.getFollowers/getFollows` |
-| 4 | Liked by / Reposted by / Quotes (`PostLikedBy`, `PostRepostedBy`, `PostQuotes`) | yes | migrated | `getLikes`, `getRepostedBy`, `getQuotes` |
-| 5 | Mute / block accounts, Moderation → muted / blocked lists | yes | migrated | `app.bsky.graph.muteActor`, `app.bsky.graph.block` records |
-| 6 | Bookmarks (save post, Saved screen) | yes | migrated | `app.bsky.bookmark.*` |
-| 7 | Appearance: light / dark / system | yes | migrated | `setColorScheme`; one more `Storage` key |
+| 1 | Post menu: copy link, copy text, translate, delete own post | yes | migrated | `d4078e7`. `AlertDialog` action sheet, `Clipboard`, `openUrl` |
+| 2 | Pinned post on profiles | yes | migrated | `45aa0b7`. `getAuthorFeed includePins` on Posts, `reasonPin` row keyed apart |
+| 3 | Followers / Following lists (`ProfileFollowers`, `ProfileFollows`) | yes | migrated | `8389943`. `src/screens/People.tsx`, counts on the profile header |
+| 4 | Liked by / Reposted by / Quotes (`PostLikedBy`, `PostRepostedBy`, `PostQuotes`) | yes | migrated | `bd07563`. counts on the highlighted post |
+| 5 | Mute / block accounts, Moderation → muted / blocked lists | yes | migrated | `a3332e1`. profile "…" menu (also copy link); Settings rows |
+| 6 | Bookmarks (save post, Saved screen) | yes | migrated | `d17fba1`. bookmark action on posts, Settings → Saved posts |
+| 7 | Appearance: light / dark / system | yes | migrated | `877f8cb`. `setColorScheme`, key `bsky.appearance`; hidden on Omarchy (its theme decides) |
 | 8 | Saved / pinned custom feeds on Home, feed screen | yes | pending | reads `app.bsky.actor.getPreferences` (`savedFeedsPrefV2`) + `getFeedGenerators` |
 | 9 | Edit profile (name, bio) | yes | pending | `getRecord` + `putRecord` with `swapRecord`; avatar/banner need #10 |
 | 10 | Images in the composer | yes | pending | `Picker` exists; `oauth.pdsRequest` only sends string bodies, needs a binary body for `uploadBlob` |
@@ -112,6 +112,15 @@ One local commit per feature; each adds headless tests (stubbed network) to `App
 | 18 | Push notifications | yes | blocked | needs a push service / background delivery: new architecture |
 | 19 | Sign-up / onboarding | yes | blocked | OAuth sign-up (`prompt=create`) or a web hand-off: owner decision |
 | — | App passwords settings, Find contacts, age assurance, app icon, Atmosphere, debug screens | — | not planned | not needed with OAuth, platform-specific, gated or internal |
+
+Notes from migrating 1–7:
+- Settings is only reachable from the user's own profile, so Appearance needs a sign-in; a signed-out entry point
+  (sidebar / overflow) is a small follow-up.
+- The post action row now has six actions (reply, repost, like, save, quote, more): check it at phone widths.
+- The profile feed loads its first page twice on open (pre-existing; seen in the pinned-post test).
+- `nsh test App.test.tsx`: 27 tests (18 before the migration).
+
+Next: 8 (saved feeds on Home) is the natural next step.
 
 Order: small, high-value, no new pieces first (1–7), then preferences-backed features (8, 9, 14, 12), then media
 (10, 11), then large surfaces (13, 16). 17–19 wait for the owner.

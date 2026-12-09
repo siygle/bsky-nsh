@@ -62,13 +62,19 @@ Linux needs `webkitgtk-6.0` for `nsh run` (GTK). Without it, `nsh run --target g
 | Search | posts and people, hashtags open a search | ✓ |
 | Composer | replies, quotes, 300-grapheme limit, mention/link/tag facets | ✓ (native `Dialog`, page sheet on iOS) |
 | Interactions | like, repost (optimistic) | ✓ |
+| Post menu | copy link/text, translate, delete | ✓ (action sheet) |
+| Bookmarks | save posts, Saved screen | ✓ |
+| Lists of people | followers, following, liked by, reposted by, quotes | ✓ |
+| Moderation | mute / block, muted & blocked lists | ✓ (no labels or muted words yet) |
+| Pinned posts | on profiles | ✓ |
+| Appearance | light / dark / system | ✓ (outside Omarchy, which follows its theme) |
 | Rich text | facets (UTF-8 byte ranges) | ✓ (`src/api.ts` `segments`) |
 | Embeds | images, link cards, quotes, record+media, video | ✓ (video shows its poster) |
 | Auth | @atproto/api session + refresh | OAuth (PAR, PKCE, DPoP; `src/oauth.ts`), session in `nsh` `Storage`, token refresh |
 | Theme | ALF tokens, light/dark | `theme.json` (shadcn cssVars) with Bluesky colors, follows system dark mode |
 | Icons | SVG components | the same SVGs from `assets/icons/ui`, tinted natively |
 
-Not ported yet: DMs (chat.bsky), custom feed picker, lists/starter packs, moderation & labels, image/video upload in the
+Not ported yet: DMs (chat.bsky), custom feed picker, lists/starter packs, labels & muted words, edit profile, image/video upload in the
 composer, video playback, push notifications, i18n (lingui), onboarding/signup.
 
 ## Layout
