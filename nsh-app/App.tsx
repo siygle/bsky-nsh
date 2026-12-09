@@ -3,7 +3,7 @@
 //  - Linux on Omarchy: the desktop's theme, font and rounding, live; keyboard first; an icon rail when narrow.
 //  - Android: Material 3: the system navigation bar, a FAB, snackbars, ripples, haptics.
 //  - elsewhere: the original Bluesky look.
-import { Image, keymap, mount, platform, Text, View, windowSize } from "nsh";
+import { Image, keymap, mount, platform, Text, UrlScheme, View, windowSize } from "nsh";
 import { Dialog, NavPage, NavStack } from "nsh/base";
 import { Window } from "nsh/desktop";
 import { Icon as TabIcon, TabBar } from "nsh/mobile";
@@ -22,7 +22,7 @@ import { Search } from "./src/screens/Search";
 import { Settings } from "./src/screens/Settings";
 import { Thread } from "./src/screens/Thread";
 import {
-  composer, openComposer, pollUnread, pop, searchFocus, selectTab, stacks, tab, TABS, toast,
+  composer, openComposer, pollUnread, pop, searchFocus, selectTab, showToast, stacks, tab, TABS, toast,
   toggleLike, toggleRepost, unread, type Route, type Tab,
 } from "./src/state";
 import { tabSvgs } from "./src/tabIcons";
@@ -326,6 +326,14 @@ function bindKeys() {
 
 function App() {
   followOmarchy();
+  // The OAuth callback (io.github.siygle:/callback) comes back as a link; the launch link included.
+  UrlScheme.on("open", ({ url }) => {
+    api.handleCallback(url).then((signedIn) => {
+      if (!signedIn) return;
+      showToast(`Signed in as @${api.session()!.handle}`);
+      pollUnread();
+    });
+  });
   api.restoreSession().then(pollUnread);
   setInterval(pollUnread, 60_000);
   bindKeys();

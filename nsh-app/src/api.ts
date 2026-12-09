@@ -1,13 +1,19 @@
 // A small AT Protocol / Bluesky XRPC client for NSH (fetch + nsh Storage).
 // Replaces @atproto/api, which pulls in Node/DOM-only deps the NSH runtime does not have.
+// Signed in, requests go to the account's PDS with a DPoP-bound OAuth token (src/oauth.ts).
 import { signal, Storage } from "nsh";
+import * as oauth from "./oauth";
 import type * as T from "./types";
 
 export const PUBLIC_APPVIEW = "https://public.api.bsky.app";
-export const DEFAULT_SERVICE = "https://bsky.social";
+export const DEFAULT_SERVICE = oauth.DEFAULT_SERVER;
 const SESSION_KEY = "bsky.session";
+/** A sign-in waiting for its browser callback, by its `state`. */
+const PENDING_PREFIX = "bsky.oauth.pending.";
+/** How long a sign-in waits for its callback. */
+export const PENDING_TTL_MS = 10 * 60 * 1000;
 
-export const session = signal<T.Session | null>(null);
+export const session = signal<oauth.OAuthSession | null>(null);
 export const sessionReady = signal(false);
 
 export class XrpcError extends Error {
@@ -16,18 +22,34 @@ export class XrpcError extends Error {
   }
 }
 
-export async function restoreSession() {
-  try {
-    const raw = await Storage.getItem(SESSION_KEY);
-    if (raw) session.set(JSON.parse(raw));
-  } catch {
-    // corrupt or missing: stay signed out
-  } finally {
-    sessionReady.set(true);
-  }
+/** Only an OAuth session restores; an app-password session from before (it has `accessJwt`) is discarded. */
+function isOAuthSession(v: unknown): v is oauth.OAuthSession {
+  const s = v as Partial<oauth.OAuthSession> & { accessJwt?: unknown } | null;
+  return !!s && typeof s === "object" && !("accessJwt" in s) && typeof s.did === "string" && typeof s.pds === "string" &&
+    typeof s.accessToken === "string" && typeof s.tokenEndpoint === "string" && !!s.dpop?.priv && !!s.dpop?.pub;
 }
 
-async function saveSession(s: T.Session | null) {
+let restored: Promise<void> | null = null;
+export function restoreSession() {
+  restored ??= (async () => {
+    try {
+      const raw = await Storage.getItem(SESSION_KEY);
+      if (raw) {
+        const s = JSON.parse(raw);
+        if (isOAuthSession(s)) session.set(s);
+        else await Storage.removeItem(SESSION_KEY);
+      }
+    } catch {
+      // corrupt or missing: stay signed out
+    } finally {
+      await prunePending().catch(() => {});
+      sessionReady.set(true);
+    }
+  })();
+  return restored;
+}
+
+async function saveSession(s: oauth.OAuthSession | null) {
   session.set(s);
   if (s) await Storage.setItem(SESSION_KEY, JSON.stringify(s));
   else await Storage.removeItem(SESSION_KEY);
@@ -44,34 +66,59 @@ function qs(params?: Record<string, unknown>) {
   return parts.length ? `?${parts.join("&")}` : "";
 }
 
-async function raw<R>(
+function parse<R>(status: number, ok: boolean, text: string): R {
+  let data: Record<string, unknown> = {};
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    if (ok) throw new XrpcError(status, "InvalidResponse", "The server sent something unreadable");
+  }
+  if (!ok) throw new XrpcError(status, String(data.error ?? ""), String(data.message ?? ""));
+  return data as R;
+}
+
+/** An unauthenticated call (the public AppView). */
+async function publicCall<R>(
   method: "GET" | "POST",
-  base: string,
   nsid: string,
-  opts: { params?: Record<string, unknown>; body?: unknown; token?: string } = {},
+  opts: { params?: Record<string, unknown>; body?: unknown } = {},
 ): Promise<R> {
   const headers: Record<string, string> = { Accept: "application/json" };
-  if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
-  const res = await fetch(`${base}/xrpc/${nsid}${qs(opts.params)}`, {
+  const res = await fetch(`${PUBLIC_APPVIEW}/xrpc/${nsid}${qs(opts.params)}`, {
     method,
     headers,
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
   });
-  const text = await res.text();
-  const data = text ? JSON.parse(text) : {};
-  if (!res.ok) throw new XrpcError(res.status, data.error ?? "", data.message ?? "");
-  return data as R;
+  return parse<R>(res.status, res.ok, await res.text());
+}
+
+/** One signed-in call to the session's PDS; keeps the nonce the PDS hands out. */
+async function pdsCall(s: oauth.OAuthSession, method: "GET" | "POST", nsid: string, opts: { params?: Record<string, unknown>; body?: unknown }) {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+  const nonce = s.pdsNonce;
+  const res = await oauth.pdsRequest(s, method, `${s.pds}/xrpc/${nsid}${qs(opts.params)}`, {
+    headers,
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+  });
+  if (s.pdsNonce !== nonce && session() === s) await Storage.setItem(SESSION_KEY, JSON.stringify(s)).catch(() => {});
+  return res;
 }
 
 let refreshing: Promise<void> | null = null;
-async function refresh() {
+/** Refreshes the session whose access token was `stale`, once: refresh tokens are single use, so concurrent
+ *  callers share one refresh, and a caller whose token was already replaced just retries. */
+async function refresh(stale: string) {
   const s = session();
   if (!s) throw new XrpcError(401, "AuthRequired", "Not signed in");
-  refreshing ??= raw<T.Session>("POST", s.service, "com.atproto.server.refreshSession", { token: s.refreshJwt })
-    .then((next) => saveSession({ ...next, service: s.service }))
+  if (refreshing) return refreshing;
+  if (s.accessToken !== stale) return;
+  refreshing = oauth
+    .refreshSession(s)
+    .then((next) => saveSession(next))
     .catch(async (e) => {
-      await saveSession(null);
+      if (oauth.endsSession(e)) await saveSession(null);
       throw e;
     })
     .finally(() => (refreshing = null));
@@ -84,33 +131,89 @@ export async function xrpc<R>(
   nsid: string,
   opts: { params?: Record<string, unknown>; body?: unknown } = {},
 ): Promise<R> {
-  const s = session();
-  if (!s) return raw<R>(method, PUBLIC_APPVIEW, nsid, opts);
-  try {
-    return await raw<R>(method, s.service, nsid, { ...opts, token: s.accessJwt });
-  } catch (e) {
-    if (e instanceof XrpcError && (e.error === "ExpiredToken" || e.status === 401)) {
-      await refresh();
-      return raw<R>(method, session()!.service, nsid, { ...opts, token: session()!.accessJwt });
+  if (refreshing) await refreshing.catch(() => {});
+  let s = session();
+  if (!s) return publicCall<R>(method, nsid, opts);
+  let res = await pdsCall(s, method, nsid, opts);
+  if (res.needsRefresh) {
+    try {
+      await refresh(s.accessToken);
+    } catch (e) {
+      throw new XrpcError(401, "AuthRequired", oauth.endsSession(e) ? "Your session ended. Sign in again." : (e as Error).message);
     }
-    throw e;
+    s = session();
+    if (!s) throw new XrpcError(401, "AuthRequired", "Your session ended. Sign in again.");
+    res = await pdsCall(s, method, nsid, opts);
+    if (res.needsRefresh) throw new XrpcError(401, "AuthRequired", "The server didn't accept the new sign-in");
+  }
+  return parse<R>(res.status, res.ok, res.text);
+}
+
+// ---- auth (OAuth: the user signs in on their server's page in the browser) ----
+
+/** The sign-in waiting for the browser, by its state; null when none. */
+export const waitingFor = signal<string | null>(null);
+/** Why the last sign-in failed, for the sign-in screen. */
+export const signInError = signal<string | null>(null);
+
+const pendingKey = (state: string) => PENDING_PREFIX + state;
+
+async function prunePending() {
+  for (const key of await Storage.keys()) {
+    if (!key.startsWith(PENDING_PREFIX)) continue;
+    try {
+      const p = JSON.parse((await Storage.getItem(key)) ?? "") as oauth.PendingSignIn;
+      if (Date.now() - p.createdAt <= PENDING_TTL_MS) continue;
+    } catch {
+      // unreadable: drop it
+    }
+    await Storage.removeItem(key);
   }
 }
 
-// ---- auth ----
+/** Starts a sign-in (`input`: a handle, DID, server URL, or empty for bsky.social) and keeps it for the callback.
+ *  Returns the URL of the server's sign-in page, for the browser. */
+export async function startSignIn(input: string): Promise<string> {
+  signInError.set(null);
+  const pending = await oauth.beginSignIn(input);
+  await Storage.setItem(pendingKey(pending.state), JSON.stringify(pending));
+  waitingFor.set(pending.state);
+  return pending.authorizeUrl;
+}
 
-export async function login(identifier: string, password: string, service = DEFAULT_SERVICE, authFactorToken?: string) {
-  service = service.replace(/\/+$/, "");
-  if (!/^https?:\/\//.test(service)) service = `https://${service}`;
-  const s = await raw<T.Session>("POST", service, "com.atproto.server.createSession", {
-    body: { identifier: identifier.trim().replace(/^@/, ""), password, authFactorToken },
-  });
-  await saveSession({ ...s, service });
+export async function cancelSignIn() {
+  const state = waitingFor();
+  waitingFor.set(null);
+  if (state) await Storage.removeItem(pendingKey(state));
+}
+
+/** Takes a link that opened the app. Returns true when it completed a sign-in. Links are untrusted input:
+ *  anything that isn't the callback of a sign-in this app started (and that hasn't expired) is ignored. */
+export async function handleCallback(url: string): Promise<boolean> {
+  if (!oauth.isCallback(url)) return false;
+  const state = oauth.callbackState(url);
+  if (!state) return false;
+  await restoreSession();
+  const raw = await Storage.getItem(pendingKey(state));
+  if (!raw) return false;
+  // One use: a replayed link finds nothing.
+  await Storage.removeItem(pendingKey(state));
+  if (waitingFor() === state) waitingFor.set(null);
+  try {
+    const pending = JSON.parse(raw) as oauth.PendingSignIn;
+    if (Date.now() - pending.createdAt > PENDING_TTL_MS) throw new oauth.OAuthError("expired", "That sign-in took too long. Try again.");
+    await saveSession(await oauth.finishSignIn(pending, url));
+    signInError.set(null);
+    return true;
+  } catch (e) {
+    signInError.set((e as Error).message);
+    return false;
+  }
 }
 
 export async function logout() {
   const s = session();
-  if (s) raw("POST", s.service, "com.atproto.server.deleteSession", { token: s.refreshJwt }).catch(() => {});
+  if (s) oauth.revoke(s).catch(() => {});
   await saveSession(null);
 }
 

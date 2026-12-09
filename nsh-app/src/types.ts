@@ -1,14 +1,5 @@
 // The subset of the app.bsky / com.atproto lexicons this app reads.
 
-export interface Session {
-  did: string;
-  handle: string;
-  accessJwt: string;
-  refreshJwt: string;
-  email?: string;
-  service: string;
-}
-
 export interface StrongRef {
   uri: string;
   cid: string;

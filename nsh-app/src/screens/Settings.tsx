@@ -41,7 +41,7 @@ export function Settings() {
             <Avatar size={48} />
             <View>
               <Text class="text-base font-bold text-foreground">@{s().handle}</Text>
-              <Text class="text-sm text-muted-foreground">{s().service.replace("https://", "")}</Text>
+              <Text class="text-sm text-muted-foreground">{s().pds.replace("https://", "")}</Text>
             </View>
           </View>
         )}
