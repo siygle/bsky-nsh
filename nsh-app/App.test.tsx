@@ -575,3 +575,33 @@ test("Settings lists muted and blocked accounts", async () => {
   await app.press("label:Blocked accounts");
   await app.waitFor("id:people-blocks >> text:Eve");
 });
+
+test("save a post, see it in Saved posts, and remove it", async () => {
+  const p = postBy(bob, 5, "Worth keeping");
+  const { app, called } = await signedIn({
+    "app.bsky.feed.getTimeline": () => ({ feed: [p] }),
+    "app.bsky.actor.getProfile": () => ({ ...me, followersCount: 0, followsCount: 0, postsCount: 0 }),
+    "app.bsky.bookmark.createBookmark": () => ({}),
+    "app.bsky.bookmark.deleteBookmark": () => ({}),
+    "app.bsky.bookmark.getBookmarks": () => ({
+      bookmarks: [
+        { subject: { uri: p.post.uri, cid: p.post.cid }, item: { ...p.post, viewer: { bookmarked: true } } },
+        { subject: { uri: "at://x/app.bsky.feed.post/gone", cid: "y" }, item: { $type: "app.bsky.feed.defs#notFoundPost", uri: "at://x/app.bsky.feed.post/gone" } },
+      ],
+    }),
+  });
+  await app.waitFor("text:Worth keeping");
+  await app.press("id:following-feed >> label:Save post >> nth=0");
+  await app.waitUntil(() => called("app.bsky.bookmark.createBookmark").length === 1);
+  expect(called("app.bsky.bookmark.createBookmark")[0].body).toEqual({ uri: p.post.uri, cid: p.post.cid });
+  await app.waitFor("id:following-feed >> label:Remove from saved posts");
+
+  await app.press("label:Profile");
+  await app.press("label:Settings");
+  await app.press("label:Saved posts");
+  await app.waitFor("id:saved >> text:Worth keeping");
+  expect(app.count("id:saved >> label:More options")).toBe(1);
+  await app.press("id:saved >> label:Remove from saved posts");
+  await app.waitUntil(() => called("app.bsky.bookmark.deleteBookmark").length === 1);
+  expect(called("app.bsky.bookmark.deleteBookmark")[0].body).toEqual({ uri: p.post.uri });
+});

@@ -5,7 +5,7 @@ import { Haptics } from "nsh/mobile";
 import { isMaterial, isOmarchy, pressCls, ripple } from "./look";
 import * as api from "./api";
 import { Avatar, displayName, Icon, type IconName } from "./ui";
-import { interactionOf, openComposer, openProfile, openThread, postedAt, push, showToast, toggleLike, toggleRepost } from "./state";
+import { interactionOf, openComposer, openProfile, openThread, postedAt, push, showToast, toggleBookmark, toggleLike, toggleRepost } from "./state";
 import type * as T from "./types";
 
 export function RichText(props: { text: string; facets?: T.Facet[]; class?: string; numberOfLines?: number }) {
@@ -251,6 +251,12 @@ export function PostActions(props: { post: T.PostView }) {
         }}
       />
       <Action icon="pencil" label="Quote" onPress={() => openComposer({ quote: props.post })} />
+      <Action
+        icon={i().bookmarked ? "bookmarkFill" : "bookmark"}
+        label={i().bookmarked ? "Remove from saved posts" : "Save post"}
+        color={i().bookmarked ? String(token("primary")) : undefined}
+        onPress={() => toggleBookmark(props.post)}
+      />
       <Action icon="dots" label="More options" onPress={() => postMenu(props.post)} />
     </View>
   );

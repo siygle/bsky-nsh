@@ -19,11 +19,13 @@ import close from "../assets/icons/close.svg";
 import personPlus from "../assets/icons/person-plus.svg";
 import gear from "../assets/icons/gear.svg";
 import dots from "../assets/icons/dots.svg";
+import bookmark from "../assets/icons/bookmark.svg";
+import bookmarkFill from "../assets/icons/bookmark-fill.svg";
 import { isMaterial, isOmarchy, pressCls, ripple } from "./look";
 
 export const icons = {
   home, homeFill, search, searchFill, bell, bellFill, person, personFill,
-  heart, heartFill, repost, reply, pencil, back, close, personPlus, gear, dots,
+  heart, heartFill, repost, reply, pencil, back, close, personPlus, gear, dots, bookmark, bookmarkFill,
 };
 export type IconName = keyof typeof icons;
 

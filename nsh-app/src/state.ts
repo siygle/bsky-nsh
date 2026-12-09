@@ -11,7 +11,8 @@ export type Route =
   | { name: "search"; q: string }
   | { name: "settings" }
   | { name: "people"; kind: PeopleKind; subject: string }
-  | { name: "quotes"; uri: string };
+  | { name: "quotes"; uri: string }
+  | { name: "saved" };
 
 /** Lists of accounts: an account's followers and follows; who liked or reposted a post; the user's mutes and blocks. */
 export type PeopleKind = "followers" | "follows" | "likes" | "reposts" | "mutes" | "blocks";
@@ -56,6 +57,7 @@ export interface Interaction {
   repost?: string;
   likeCount: number;
   repostCount: number;
+  bookmarked: boolean;
 }
 export const interactions = signal<Record<string, Interaction>>({});
 
@@ -66,6 +68,7 @@ export function interactionOf(p: T.PostView): Interaction {
       repost: p.viewer?.repost,
       likeCount: p.likeCount ?? 0,
       repostCount: p.repostCount ?? 0,
+      bookmarked: !!p.viewer?.bookmarked,
     }
   );
 }
@@ -108,6 +111,19 @@ export async function toggleLike(p: T.PostView) {
       setInteraction(p.uri, cur);
       showToast(String((e as Error).message));
     }
+  }
+}
+
+export async function toggleBookmark(p: T.PostView) {
+  if (needsAuth()) return;
+  const cur = interactionOf(p);
+  setInteraction(p.uri, { ...cur, bookmarked: !cur.bookmarked });
+  try {
+    await (cur.bookmarked ? api.unbookmark(p) : api.bookmark(p));
+    showToast(cur.bookmarked ? "Removed from saved posts" : "Post saved");
+  } catch (e) {
+    setInteraction(p.uri, { ...interactionOf(p), bookmarked: cur.bookmarked });
+    showToast(String((e as Error).message));
   }
 }
 

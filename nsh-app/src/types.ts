@@ -79,7 +79,7 @@ export interface PostView {
   likeCount?: number;
   quoteCount?: number;
   indexedAt: string;
-  viewer?: { like?: string; repost?: string; replyDisabled?: boolean };
+  viewer?: { like?: string; repost?: string; replyDisabled?: boolean; bookmarked?: boolean };
 }
 
 export interface FeedViewPost {
@@ -111,4 +111,10 @@ export interface Notification {
 export interface NotificationPage {
   notifications: Notification[];
   cursor?: string;
+}
+
+export interface BookmarkView {
+  subject: StrongRef;
+  createdAt?: string;
+  item: PostView | { $type: "app.bsky.feed.defs#notFoundPost" | "app.bsky.feed.defs#blockedPost"; uri: string };
 }

@@ -71,3 +71,16 @@ export function Quotes(props: { uri: string }) {
     </PagedList>
   );
 }
+
+/** The user's saved posts (bookmarks), newest first. */
+export function Saved() {
+  const pager = createPager<T.PostView>(async (cursor) => {
+    const r = await api.getBookmarks(cursor);
+    return { items: r.bookmarks.map((b) => b.item).filter((i): i is T.PostView => "author" in i), cursor: r.cursor };
+  }, (p) => p.uri);
+  return (
+    <PagedList pager={pager} testID="saved" keyOf={(p) => p.uri} emptyText="Nothing saved yet." onOpen={(p) => openThread(p.uri)} postOf={(p) => p}>
+      {(p) => <FeedPost item={{ post: p() }} />}
+    </PagedList>
+  );
+}

@@ -262,6 +262,8 @@ export const getMutes = (cursor?: string) =>
   xrpc<{ mutes: T.ProfileView[]; cursor?: string }>("GET", "app.bsky.graph.getMutes", { params: { limit: 50, cursor } });
 export const getBlocks = (cursor?: string) =>
   xrpc<{ blocks: T.ProfileView[]; cursor?: string }>("GET", "app.bsky.graph.getBlocks", { params: { limit: 50, cursor } });
+export const getBookmarks = (cursor?: string) =>
+  xrpc<{ bookmarks: T.BookmarkView[]; cursor?: string }>("GET", "app.bsky.bookmark.getBookmarks", { params: { limit: 50, cursor } });
 export const resolveHandle = (handle: string) =>
   xrpc<{ did: string }>("GET", "com.atproto.identity.resolveHandle", { params: { handle } });
 
@@ -289,6 +291,9 @@ export function deleteRecord(uri: string) {
 export const like = (p: T.PostView) => createRecord("app.bsky.feed.like", { subject: { uri: p.uri, cid: p.cid } });
 export const repost = (p: T.PostView) => createRecord("app.bsky.feed.repost", { subject: { uri: p.uri, cid: p.cid } });
 export const follow = (did: string) => createRecord("app.bsky.graph.follow", { subject: did });
+/** Bookmarks are private, kept by the AppView. */
+export const bookmark = (p: T.PostView) => (requireDid(), xrpc("POST", "app.bsky.bookmark.createBookmark", { body: { uri: p.uri, cid: p.cid } }));
+export const unbookmark = (p: T.PostView) => (requireDid(), xrpc("POST", "app.bsky.bookmark.deleteBookmark", { body: { uri: p.uri } }));
 /** A block is a public record; muting is private, kept by the AppView. */
 export const block = (did: string) => createRecord("app.bsky.graph.block", { subject: did });
 export const mute = (actor: string) => (requireDid(), xrpc("POST", "app.bsky.graph.muteActor", { body: { actor } }));
