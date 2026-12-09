@@ -19,7 +19,8 @@ nsh check                  # TypeScript
 nsh package --target android   # installable app (also ios, macos, linux, windows, web)
 ```
 
-Sign in with your handle and an **app password** (bsky.app → Settings → Privacy and security → App passwords).
+Sign in with Bluesky (AT Protocol OAuth): enter your handle or server, sign in on your server's page in the browser,
+and it sends you back to the app (`io.github.siygle:/callback`). Needs the client metadata hosted (see `HANDOFF.md`).
 Signed out, the app reads the public AppView (`public.api.bsky.app`): Discover, threads, profiles and search all work.
 
 ## Platform looks
@@ -63,12 +64,12 @@ Linux needs `webkitgtk-6.0` for `nsh run` (GTK). Without it, `nsh run --target g
 | Interactions | like, repost (optimistic) | ✓ |
 | Rich text | facets (UTF-8 byte ranges) | ✓ (`src/api.ts` `segments`) |
 | Embeds | images, link cards, quotes, record+media, video | ✓ (video shows its poster) |
-| Auth | @atproto/api session + refresh | small XRPC client, session in `nsh` `Storage`, token refresh |
+| Auth | @atproto/api session + refresh | OAuth (PAR, PKCE, DPoP; `src/oauth.ts`), session in `nsh` `Storage`, token refresh |
 | Theme | ALF tokens, light/dark | `theme.json` (shadcn cssVars) with Bluesky colors, follows system dark mode |
 | Icons | SVG components | the same SVGs from `assets/icons/ui`, tinted natively |
 
 Not ported yet: DMs (chat.bsky), custom feed picker, lists/starter packs, moderation & labels, image/video upload in the
-composer, video playback, push notifications, i18n (lingui), onboarding/signup, OAuth.
+composer, video playback, push notifications, i18n (lingui), onboarding/signup.
 
 ## Layout
 

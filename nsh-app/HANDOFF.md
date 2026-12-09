@@ -9,15 +9,17 @@ app in the repo root (which is untouched). See `README.md` for features and layo
 
 - Works: Home (Following/Discover), threads, profiles, search, grouped notifications, composer, like/repost,
   per-platform looks (`src/look.ts`): Omarchy on Linux (`src/omarchy.ts`), Material 3 on Android.
-- Sign-in today: **app password** (`src/api.ts` `login()`, `src/screens/Login.tsx`), session in nsh `Storage`.
-- Checks: `nsh check` passes; `nsh test App.test.tsx` 7/7 pass; `nsh test Live.test.tsx` hits the real AppView.
+- Sign-in: **AT Protocol OAuth**, wired in (steps 2–6 below), but **never run against a real server**: the client
+  metadata isn't hosted yet (step 1). App passwords are gone; an old stored app-password session is discarded.
+- Checks: `nsh check` passes; `nsh test App.test.tsx` 18/18 pass (headless, network stubbed);
+  `nsh test Live.test.tsx` 2/2 (real AppView, signed out). `Look.test.tsx` needs `--target` (screenshots).
 
 ## The task: replace app-password sign-in with AT Protocol OAuth
 
 Spec: https://atproto.com/specs/oauth. Public native client: PAR + PKCE S256 + DPoP ES256 with server nonces,
 `transition:generic` scope.
 
-### Done (`src/oauth.ts`, type-checks, never run against a real server)
+### Done: the client (`src/oauth.ts`, type-checks, never run against a real server)
 
 - DPoP: ES256 keys via WebCrypto (verified to work in NSH's runtime: sign, export/import JWK), proofs with
   `jti`/`htm`/`htu`/`iat`/`nonce`/`ath`; key kept as JWK so a session survives restarts.
@@ -34,6 +36,33 @@ Spec: https://atproto.com/specs/oauth. Public native client: PAR + PKCE S256 + D
 Constants: `CLIENT_ID = https://siygle.github.io/bsky-nsh/oauth-client-metadata.json`,
 `REDIRECT_URI = io.github.siygle:/callback` (scheme = client_id host reversed, as the spec requires).
 
+### Done: wiring it in (steps 2–6, tested headless only)
+
+2. `nsh.json` `schemes`: `bluesky-nsh` and `io.github.siygle`.
+3. `src/api.ts`: the session is an `OAuthSession`. Signed-in `xrpc()` goes through `oauth.pdsRequest` to
+   `session.pds`; on `needsRefresh` one refresh (`refresh(staleToken)`: concurrent callers share the `refreshing`
+   promise, a caller whose token was already replaced just retries), saved, request retried once. A refresh error that
+   `endsSession` signs out; other refresh errors (offline) keep the session. The PDS nonce is persisted when it
+   changes; AS nonces come back in refreshed sessions. `logout()` → `oauth.revoke` (fire and forget). `login()`,
+   `createSession` and `T.Session` are gone; `restoreSession()` drops a stored session that has `accessJwt` or lacks
+   the OAuth fields. Settings shows `session.pds` instead of `service`.
+4. Callback: `App.tsx` listens to `UrlScheme.on("open")` → `api.handleCallback(url)`: ignores links that aren't
+   `io.github.siygle:` or whose `state` has no pending sign-in; pending sign-ins live in `Storage` under
+   `bsky.oauth.pending.<state>`, one use (removed before the exchange), 10 min (`PENDING_TTL_MS`; expired ones pruned at
+   start). Success → saved session, toast "Signed in as @…", `pollUnread()`. Failure → `api.signInError`, shown on
+   the sign-in screen. `handleCallback` waits for `restoreSession()` so the restore can't overwrite a fresh session.
+5. `Login.tsx`: one "Handle or server" field (blank = bsky.social), "Sign in with Bluesky" → `api.startSignIn` →
+   `openUrl(authorizeUrl)` → "Waiting for your browser…" with Cancel (`api.cancelSignIn` drops the pending entry).
+   `openUrl` reporting `opened: false` cancels with an error. Same per-look field styles; no password field.
+6. `App.test.tsx` (+11 tests): full sign-in against stubbed PLC/PDS/auth server (PAR params, PKCE verifier vs.
+   challenge, DPoP header/jwk/htu/nonce retry at PAR and PDS, `ath`, authorize URL via `openedUrls()`, callback via
+   `openWithUrl`), unknown state ignored, `iss` mismatch (and the link is one use), `sub` mismatch, cancel, refresh
+   on 401 (one refresh for concurrent 401s, rotated refresh token saved), refused refresh signs out, old app-password
+   session discarded; pure: `b64url`, `dpopProof` signature verified with the public JWK, `finishSignIn`
+   state/iss/redirect checks.
+
+Not covered by tests: `logout()` → revoke (Settings' sign-out goes through a system dialog), PDS nonce retry on POST.
+
 ### To do
 
 1. **Host the client metadata** at exactly `CLIENT_ID` (HTTP 200, `application/json`, no redirect). Draft:
@@ -41,22 +70,6 @@ Constants: `CLIENT_ID = https://siygle.github.io/bsky-nsh/oauth-client-metadata.
    404s) — needs the owner's go-ahead. If another host is used, change `CLIENT_ID`, `CALLBACK_SCHEME` and the JSON
    together. For local dev, the spec's `http://localhost?redirect_uri=…&scope=…` client_id is an alternative
    (loopback redirect, would need a local listener — NSH has no HTTP server API; custom scheme is simpler).
-2. **Claim the scheme**: add `"io.github.siygle"` to `nsh.json` `schemes` (keep `bluesky-nsh`).
-3. **Wire `src/api.ts`**: session type becomes `OAuthSession`; `xrpc()` signed-in path calls `oauth.pdsRequest`
-   against `session.pds`; on `needsRefresh` run `refreshSession` (serialize — refresh tokens are single use; keep
-   the existing `refreshing` promise pattern), save, retry once; on `endsSession` sign out. Persist nonces after
-   requests. `logout()` → `revoke`. `requireDid()` keeps working off `session.did`. Drop `login()`/`createSession`.
-   Old stored app-password sessions (have `accessJwt`) must be discarded on restore.
-4. **Callback**: on start, `UrlScheme.on("open")` (from `nsh`); if `oauth.isCallback(url)`, look up the pending
-   sign-in by `callbackState(url)` (store `PendingSignIn` in `Storage`, expire after ~10 min), `finishSignIn`,
-   save session, `pollUnread()`. Ignore unknown states (links are untrusted input).
-5. **Login screen** (`src/screens/Login.tsx`): one field "Handle or server" (blank = bsky.social), button
-   "Sign in with Bluesky" → `beginSignIn` → `openUrl(pending.authorizeUrl)` → "Waiting for your browser…" with
-   Cancel. Keep the per-look field styles already there. No password field.
-6. **Tests** (`App.test.tsx`): stub the network (`open(..., { network: {...} })` with function routes to assert
-   PAR params, DPoP header, nonce retry), `app.openedUrls()` to see the authorize URL, `app.openWithUrl(callback)`
-   to deliver the redirect; cover state mismatch, `iss` mismatch, `sub` mismatch, refresh on 401. Pure tests for
-   `dpopProof` (verify the signature with the public JWK) and `b64url`.
 7. Try it for real once metadata is hosted: `nsh run --target gpui` (Linux), `nsh run --target android`.
 
 ## Gotchas
