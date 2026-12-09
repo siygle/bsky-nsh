@@ -311,6 +311,24 @@ export async function post(text: string, reply?: { root: T.StrongRef; parent: T.
   return createRecord("app.bsky.feed.post", record);
 }
 
+/** Sets the account's display name and bio, keeping the rest of its profile record (avatar, banner, pins…).
+ *  `swapRecord` makes it fail rather than overwrite a change made elsewhere in between. */
+export async function updateProfile(edit: { displayName: string; description: string }) {
+  const repo = requireDid();
+  const collection = "app.bsky.actor.profile";
+  let cur: { cid?: string; value: Record<string, unknown> } = { value: {} };
+  try {
+    cur = await xrpc("GET", "com.atproto.repo.getRecord", { params: { repo, collection, rkey: "self" } });
+  } catch (e) {
+    // No profile record yet: make one.
+    if (!(e instanceof XrpcError && (e.error === "RecordNotFound" || e.status === 400))) throw e;
+  }
+  const record: Record<string, unknown> = { ...cur.value, $type: collection, displayName: edit.displayName, description: edit.description };
+  if (!edit.displayName) delete record.displayName;
+  if (!edit.description) delete record.description;
+  await xrpc("POST", "com.atproto.repo.putRecord", { body: { repo, collection, rkey: "self", record, swapRecord: cur.cid ?? null } });
+}
+
 // ---- rich text ----
 
 const enc = new TextEncoder();

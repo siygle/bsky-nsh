@@ -2,7 +2,7 @@ import { Image, openUrl, signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
 import * as api from "../api";
 import { PrimaryButton } from "../ui";
-import { isMaterial, isOmarchy } from "../look";
+import { fieldCls } from "../look";
 import logo from "../../assets/logo.png";
 
 /** Sign in with Bluesky (AT Protocol OAuth): the user signs in on their server's page in the browser,
@@ -35,13 +35,7 @@ export function Login() {
     api.cancelSignIn();
   };
 
-  // Material 3 outlined text fields on Android; Omarchy's outlined inputs, corners as the windows'.
-  const field = () =>
-    isMaterial()
-      ? "h-14 rounded-[4px] border border-input px-4 text-base text-foreground placeholder:text-muted-foreground focus:border-2 focus:border-primary"
-      : isOmarchy()
-        ? "h-9 rounded-(--radius) border border-input px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary"
-        : "h-12 rounded-xl border border-border bg-muted px-4 text-base text-foreground placeholder:text-muted-foreground focus:border-primary";
+  const field = fieldCls;
 
   return (
     <View class="flex-1 items-center justify-center bg-background p-6">

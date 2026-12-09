@@ -3,7 +3,7 @@ import { AlertDialog } from "nsh/base";
 import * as api from "../api";
 import { createPager, PagedList } from "../Feed";
 import { FeedPost, RichText } from "../Post";
-import { openThread, push, showToast } from "../state";
+import { openThread, profileSavedAt, push, showToast } from "../state";
 import { isOmarchy, pressCls } from "../look";
 import { Avatar, displayName, ErrorText, Icon, PrimaryButton, Spinner, TabStrip } from "../ui";
 import type * as T from "../types";
@@ -121,7 +121,15 @@ function ProfileHeader(props: { profile: T.ProfileDetailed; tab: () => ProfileTa
               </View>
             }
           >
-            <PrimaryButton small variant="secondary" label="Settings" onPress={() => push({ name: "settings" })} />
+            <View class="flex-row items-center gap-2">
+              <PrimaryButton
+                small
+                variant="secondary"
+                label="Edit profile"
+                onPress={() => push({ name: "editProfile", displayName: p().displayName ?? "", description: p().description ?? "" })}
+              />
+              <PrimaryButton small variant="secondary" label="Settings" onPress={() => push({ name: "settings" })} />
+            </View>
           </If>
         </View>
         <Text class="mt-2 text-[26px] font-bold text-foreground">
@@ -207,7 +215,7 @@ function ProfileFeed(props: { profile: T.ProfileDetailed }) {
 }
 
 export function Profile(props: { actor: string }) {
-  const profile = resource(() => props.actor, (actor) => api.getProfile(actor));
+  const profile = resource(() => `${props.actor}|${profileSavedAt()}`, (key) => api.getProfile(key.split("|")[0]));
   return (
     <View class="flex-1 bg-background">
       <If when={profile.error()}>{() => <ErrorText error={profile.error()} onRetry={() => profile.refetch()} />}</If>

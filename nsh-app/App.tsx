@@ -14,6 +14,7 @@ import { activeTarget, helpOpen, SHORTCUTS } from "./src/keys";
 import { isDesktop, isMaterial, isOmarchy, look, ripple } from "./src/look";
 import { followOmarchy } from "./src/omarchy";
 import { cycleHomeFeed } from "./src/screens/Home";
+import { EditProfile } from "./src/screens/EditProfile";
 import { Home } from "./src/screens/Home";
 import { Login } from "./src/screens/Login";
 import { Notifications } from "./src/screens/Notifications";
@@ -61,6 +62,8 @@ function titleOf(t: Tab, r: Route) {
       return "Quotes";
     case "saved":
       return "Saved posts";
+    case "editProfile":
+      return "Edit profile";
   }
 }
 
@@ -107,6 +110,8 @@ function Page(props: { tab: Tab; route: Route; depth: () => number }) {
           <Quotes uri={r.uri} />
         ) : r.name === "saved" ? (
           <Saved />
+        ) : r.name === "editProfile" ? (
+          <EditProfile displayName={r.displayName} description={r.description} />
         ) : (
           <Settings />
         )}

@@ -12,7 +12,8 @@ export type Route =
   | { name: "settings" }
   | { name: "people"; kind: PeopleKind; subject: string }
   | { name: "quotes"; uri: string }
-  | { name: "saved" };
+  | { name: "saved" }
+  | { name: "editProfile"; displayName: string; description: string };
 
 /** Lists of accounts: an account's followers and follows; who liked or reposted a post; the user's mutes and blocks. */
 export type PeopleKind = "followers" | "follows" | "likes" | "reposts" | "mutes" | "blocks";
@@ -162,6 +163,9 @@ export function openComposer(state: ComposerState = {}) {
   if (needsAuth()) return;
   composer.set(state);
 }
+
+/** Bumped after the user edits their profile, so it shows again. */
+export const profileSavedAt = signal(0);
 
 /** Bumped after the user posts, so feeds refresh. */
 export const postedAt = signal(0);

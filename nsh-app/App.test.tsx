@@ -680,3 +680,48 @@ test("Home falls back to Following and Discover when preferences don't load", as
   await app.waitFor("id:following-feed >> text:Timeline post");
   expect(app.shows("label:Discover")).toBe(true);
 });
+
+test("edit profile: name and bio saved over the current record, keeping its avatar", async () => {
+  let profile = { ...me, description: "Old bio", followersCount: 0, followsCount: 0, postsCount: 0 };
+  const avatar = { $type: "blob", ref: { $link: "bafkavatar" }, mimeType: "image/jpeg", size: 1000 };
+  const { app, called } = await signedIn({
+    "app.bsky.actor.getProfile": () => profile,
+    "com.atproto.repo.getRecord": () => ({
+      uri: `at://${ALICE}/app.bsky.actor.profile/self`,
+      cid: "cid-profile-1",
+      value: { $type: "app.bsky.actor.profile", displayName: "Alice", description: "Old bio", avatar },
+    }),
+    "com.atproto.repo.putRecord": (_, b) => {
+      profile = { ...profile, displayName: b.record.displayName, description: b.record.description };
+      return { uri: `at://${ALICE}/app.bsky.actor.profile/self`, cid: "cid-profile-2" };
+    },
+  });
+  await app.press("label:Profile");
+  await app.press("label:Edit profile");
+  expect(app.value("id:display-name")).toBe("Alice");
+  expect(app.value("id:description")).toBe("Old bio");
+  await app.clear("id:display-name");
+  await app.type("id:display-name", "Alice A.");
+  await app.clear("id:description");
+  await app.type("id:description", "New bio");
+  await app.press("label:Save changes");
+  await app.waitUntil(() => called("com.atproto.repo.putRecord").length === 1);
+  expect(called("com.atproto.repo.putRecord")[0].body).toEqual({
+    repo: ALICE,
+    collection: "app.bsky.actor.profile",
+    rkey: "self",
+    record: { $type: "app.bsky.actor.profile", displayName: "Alice A.", description: "New bio", avatar },
+    swapRecord: "cid-profile-1",
+  });
+  await app.waitFor("text:Profile updated");
+  await app.waitFor("text:New bio");
+});
+
+test("edit profile: a bio over 256 characters can't be saved", async () => {
+  const { app } = await signedIn({ "app.bsky.actor.getProfile": () => ({ ...me, followersCount: 0, followsCount: 0, postsCount: 0 }) });
+  await app.press("label:Profile");
+  await app.press("label:Edit profile");
+  await app.type("id:description", "x".repeat(257));
+  expect(app.enabled("label:Save changes")).toBe(false);
+  expect(app.texts()).toContain("257/256");
+});

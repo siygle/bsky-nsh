@@ -10,7 +10,7 @@ import type * as T from "./types";
 const MAX = 300;
 
 /** Graphemes, as the 300 limit counts them. */
-function graphemes(s: string) {
+export function graphemes(s: string) {
   const Seg = (Intl as unknown as { Segmenter?: new (l?: string, o?: object) => { segment(s: string): Iterable<unknown> } }).Segmenter;
   return Seg ? [...new Seg(undefined, { granularity: "grapheme" }).segment(s)].length : [...s].length;
 }
