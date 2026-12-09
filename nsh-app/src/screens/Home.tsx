@@ -7,12 +7,14 @@ import { openThread } from "../state";
 import { TabStrip } from "../ui";
 import type * as T from "../types";
 
-/** A feed on Home: the Following timeline or a feed generator. */
+/** A feed on Home: the Following timeline, a feed generator or a list. */
 export interface HomeTab {
   id: string;
   label: string;
   /** A feed generator's at-uri; none for the timeline. */
   feed?: string;
+  /** A list's at-uri: its members' posts. */
+  list?: string;
 }
 
 const FOLLOWING: HomeTab = { id: "following", label: "Following" };
@@ -20,19 +22,24 @@ const DISCOVER: HomeTab = { id: "discover", label: "Discover", feed: api.DISCOVE
 const keyOf = (i: T.FeedViewPost) => i.post.uri + (i.reason?.by?.did ?? "");
 
 /** The account's pinned feeds, in its order (`savedFeedsPrefV2`), as the official app's Home tabs.
- *  Lists (`type: "list"`) wait for list support; unknown feeds are dropped. */
+ *  Feeds and lists that don't load are dropped. */
 export async function pinnedTabs(): Promise<HomeTab[]> {
   const preferences = await loadPreferences();
   const pref = preferences.find((p) => p.$type === SAVED_FEEDS) as { items?: T.SavedFeed[] } | undefined;
-  const pinned = (pref?.items ?? []).filter((i) => i.pinned && (i.type === "timeline" || i.type === "feed"));
+  const pinned = (pref?.items ?? []).filter((i) => i.pinned && (i.type === "timeline" || i.type === "feed" || i.type === "list"));
   if (!pinned.length) return [FOLLOWING, DISCOVER];
   const uris = pinned.filter((i) => i.type === "feed").map((i) => i.value);
   const names = new Map<string, string>();
-  if (uris.length) for (const g of (await api.getFeedGenerators(uris)).feeds) names.set(g.uri, g.displayName);
+  const lists = pinned.filter((i) => i.type === "list").map((i) => i.value);
+  await Promise.all([
+    uris.length && api.getFeedGenerators(uris).then((r) => r.feeds.forEach((g) => names.set(g.uri, g.displayName))),
+    ...lists.map((l) => api.getList(l).then((r) => names.set(l, r.list.name), () => {})),
+  ]);
   const tabs: HomeTab[] = [];
   for (const i of pinned) {
     if (i.type === "timeline") tabs.push(FOLLOWING);
-    else if (names.has(i.value)) tabs.push({ id: i.value, label: names.get(i.value)!, feed: i.value });
+    else if (names.has(i.value))
+      tabs.push({ id: i.value, label: names.get(i.value)!, ...(i.type === "list" ? { list: i.value } : { feed: i.value }) });
   }
   return tabs.length ? tabs : [FOLLOWING, DISCOVER];
 }
@@ -62,8 +69,8 @@ export function Home() {
     let p = pagers.get(t.id);
     if (!p) {
       p = createPager<T.FeedViewPost>(async (cursor) => {
-        if (t.feed) {
-          const [page] = await Promise.all([api.getFeed(t.feed, cursor), loadPreferences().catch(() => [])]);
+        if (t.feed || t.list) {
+          const [page] = await Promise.all([t.list ? api.getListFeed(t.list, cursor) : api.getFeed(t.feed!, cursor), loadPreferences().catch(() => [])]);
           return { items: withoutMutedWords(page.feed, api.session()?.did), cursor: page.cursor };
         }
         await loadPreferences().catch(() => []);
@@ -104,7 +111,7 @@ export function Home() {
           <View class="flex-1" style={{ display: current() === t().id ? "flex" : "none" }}>
             <PagedList
               pager={pagerOf(t())}
-              testID={t().feed ? (t().id === DISCOVER.id ? "discover-feed" : `feed-${t().feed}`) : "following-feed"}
+              testID={t().list ? `list-${t().list}` : t().feed ? (t().id === DISCOVER.id ? "discover-feed" : `feed-${t().feed}`) : "following-feed"}
               keyOf={keyOf}
               visible={() => current() === t().id}
               onOpen={(i) => openThread(i.post.uri)}

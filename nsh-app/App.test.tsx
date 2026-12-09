@@ -655,10 +655,11 @@ test("Home shows the pinned feeds in the account's order, each loading its own f
     }),
     "app.bsky.feed.getFeed": (q) => ({ feed: q.get("feed") === CATS ? [postBy(bob, 1, "A cat")] : [] }),
     "app.bsky.feed.getTimeline": () => ({ feed: [postBy(bob, 2, "From people I follow")] }),
+    "app.bsky.graph.getList": () => ({ status: 400, error: "InvalidRequest", message: "List not found" }),
   });
   await app.waitFor("label:Cats");
   expect(called("app.bsky.feed.getFeedGenerators")[0].q.getAll("feeds")).toEqual([CATS]);
-  // Only pinned feeds and the timeline, in order; lists wait for list support.
+  // Only pinned feeds and the timeline, in order; a list that doesn't load is dropped.
   const tabs = app.accessibility()!;
   const labels: string[] = [];
   const walk = (n: typeof tabs) => {
@@ -928,4 +929,23 @@ test("muted words: added in Settings, saved to the account, hidden from Home", a
   await app.press("label:Home");
   await app.waitFor("text:Nice weather");
   await app.waitUntil(() => !app.shows("text:Big spoilers ahead"));
+});
+
+test("Home: a pinned list is a tab of its members' posts", async () => {
+  const LIST = "at://did:plc:alice/app.bsky.graph.list/friends";
+  const { app, called } = await signedIn({
+    "app.bsky.actor.getPreferences": () =>
+      savedFeeds([
+        { type: "timeline", value: "following", pinned: true },
+        { type: "list", value: LIST, pinned: true },
+      ]),
+    "app.bsky.graph.getList": (q) => ({ list: { uri: q.get("list"), name: "Close friends" }, items: [] }),
+    "app.bsky.feed.getListFeed": () => ({ feed: [postBy(bob, 3, "Posted by a friend")] }),
+    "app.bsky.feed.getTimeline": () => ({ feed: [postBy(bob, 2, "Timeline post")] }),
+  });
+  await app.waitFor("label:Close friends");
+  expect(called("app.bsky.feed.getFeedGenerators").length).toBe(0);
+  await app.press("label:Close friends");
+  await app.waitFor(`id:list-${LIST} >> text:Posted by a friend`);
+  expect(called("app.bsky.feed.getListFeed")[0].q.get("list")).toBe(LIST);
 });

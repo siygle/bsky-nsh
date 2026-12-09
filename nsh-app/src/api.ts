@@ -270,6 +270,11 @@ export const putPreferences = (preferences: T.Preference[]) => (requireDid(), xr
 export const getPreferences = () => xrpc<{ preferences: T.Preference[] }>("GET", "app.bsky.actor.getPreferences");
 export const getFeedGenerators = (feeds: string[]) =>
   xrpc<{ feeds: T.GeneratorView[] }>("GET", "app.bsky.feed.getFeedGenerators", { params: { feeds } });
+/** A list's posts, newest first: a pinned list's Home feed. */
+export const getListFeed = (list: string, cursor?: string) =>
+  xrpc<T.FeedPage>("GET", "app.bsky.feed.getListFeed", { params: { list, limit: 30, cursor } });
+export const getList = (list: string) =>
+  xrpc<{ list: { uri: string; name: string } }>("GET", "app.bsky.graph.getList", { params: { list, limit: 1 } });
 export const resolveHandle = (handle: string) =>
   xrpc<{ did: string }>("GET", "com.atproto.identity.resolveHandle", { params: { handle } });
 
