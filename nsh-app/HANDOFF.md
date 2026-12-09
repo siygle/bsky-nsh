@@ -99,13 +99,13 @@ One local commit per feature; each adds headless tests (stubbed network) to `App
 | 5 | Mute / block accounts, Moderation → muted / blocked lists | yes | migrated | `a3332e1`. profile "…" menu (also copy link); Settings rows |
 | 6 | Bookmarks (save post, Saved screen) | yes | migrated | `d17fba1`. bookmark action on posts, Settings → Saved posts |
 | 7 | Appearance: light / dark / system | yes | migrated | `877f8cb`. `setColorScheme`, key `bsky.appearance`; hidden on Omarchy (its theme decides) |
-| 8 | Saved / pinned custom feeds on Home, feed screen | yes | pending | reads `app.bsky.actor.getPreferences` (`savedFeedsPrefV2`) + `getFeedGenerators` |
-| 9 | Edit profile (name, bio) | yes | pending | `getRecord` + `putRecord` with `swapRecord`; avatar/banner need #10 |
+| 8 | Saved / pinned custom feeds on Home, feed screen | yes | migrated (Home tabs) | `873c2bf`, lists `a04f658`. pinned `savedFeedsPrefV2` items as Home tabs in order (`getFeedGenerators`, `getList` + `getListFeed`), `[` / `]` cycle; no standalone feed screen or feed picker yet (#13) |
+| 9 | Edit profile (name, bio) | yes | migrated | `9a4a804`. `getRecord` + `putRecord` with `swapRecord`, keeps avatar/banner/other fields; 64 / 256 graphemes; avatar/banner need #10 |
 | 10 | Images in the composer | yes | pending | `Picker` exists; `oauth.pdsRequest` only sends string bodies, needs a binary body for `uploadBlob` |
 | 11 | Video playback | yes | pending | NSH has `Video`; HLS playlists need checking on each host (GUI test) |
-| 12 | Muted words, content labels / moderation prefs | yes | pending | preferences read/write + label rendering; large |
-| 13 | Lists, starter packs, feed discovery (`Feeds`, `ProfileList`, `StarterPack`) | yes | pending | large; after #8 |
-| 14 | Thread / following-feed preferences, content languages | yes | pending | server preferences |
+| 12 | Muted words, content labels / moderation prefs | yes | partly | muted words & tags `fd340f9` (Settings page, hidden from Home feeds, `matchMuteWords` rules, expired words kept stored). Pending: content labels / labelers / adult-content prefs, muted words in threads/search/notifications, expiry & duration UI |
+| 13 | Lists, starter packs, feed discovery (`Feeds`, `ProfileList`, `StarterPack`) | yes | partly | pinned lists on Home `a04f658`. Pending: list screen, lists on profiles, starter packs, feed discovery / save / pin |
+| 14 | Thread / following-feed preferences, content languages | yes | migrated | `7279e48` (`feedViewPref`, `src/prefs.ts`), `91278ab` (`threadViewPref` sort), `8d209dc` (languages: `Accept-Language` on custom feeds, post `langs`, key `bsky.languages`). The language filter judges only posts that declare one language: RN also guesses undeclared ones with `lande`, a new dependency |
 | 15 | Notification filters (tabs) | partly | pending | the fork's newest tabs (`GroupedNotificationsFeed`) are recent; check before porting |
 | 16 | i18n (lingui) | yes | pending | NSH has `nsh/i18n`; large mechanical work |
 | 17 | DMs (`chat.bsky`) | yes | blocked | needs OAuth scope `transition:chat.bsky` in the client metadata + `atproto-proxy` → owner decision |
@@ -114,13 +114,20 @@ One local commit per feature; each adds headless tests (stubbed network) to `App
 | — | App passwords settings, Find contacts, age assurance, app icon, Atmosphere, debug screens | — | not planned | not needed with OAuth, platform-specific, gated or internal |
 
 Notes from migrating 1–7:
-- Settings is only reachable from the user's own profile, so Appearance needs a sign-in; a signed-out entry point
-  (sidebar / overflow) is a small follow-up.
+- Settings is only reachable from the user's own profile, so Appearance needs a sign-in (fixed in `6b18bb4`).
 - The post action row now has six actions (reply, repost, like, save, quote, more): check it at phone widths.
 - The profile feed loads its first page twice on open (pre-existing; seen in the pinned-post test).
 - `nsh test App.test.tsx`: 27 tests (18 before the migration).
 
-Next: 8 (saved feeds on Home) is the natural next step.
+Notes from migrating 8, 9, 14, 12 (part), 13 (part):
+- Signed-out entry to Settings: a "Settings" button on the sign-in screen (`6b18bb4`).
+- Preferences (`src/prefs.ts`): cached per account; every write re-reads the server list, replaces one `$type`
+  and puts the whole array back (as `@atproto/api` does). Feeds reload after a change (`postedAt`).
+- Profile double-load: not fixed. `ProfileFeed` mounts twice on open (each mount loads page 1); guarding the pager
+  doesn't help, the fix is in how the profile tabs mount: not trivial.
+- `nsh test App.test.tsx`: 40 tests.
+
+Next: #12 content labels (labeler prefs + label rendering: large), #13 list / feed screens, then media (#10, #11).
 
 Order: small, high-value, no new pieces first (1–7), then preferences-backed features (8, 9, 14, 12), then media
 (10, 11), then large surfaces (13, 16). 17–19 wait for the owner.

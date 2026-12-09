@@ -65,16 +65,20 @@ Linux needs `webkitgtk-6.0` for `nsh run` (GTK). Without it, `nsh run --target g
 | Post menu | copy link/text, translate, delete | ✓ (action sheet) |
 | Bookmarks | save posts, Saved screen | ✓ |
 | Lists of people | followers, following, liked by, reposted by, quotes | ✓ |
-| Moderation | mute / block, muted & blocked lists | ✓ (no labels or muted words yet) |
+| Moderation | mute / block, muted & blocked lists | ✓ (no content labels yet) |
 | Pinned posts | on profiles | ✓ |
 | Appearance | light / dark / system | ✓ (outside Omarchy, which follows its theme) |
+| Home feeds | pinned feeds and lists from the account's saved feeds | ✓ (`[` / `]` switch; no feed picker yet) |
+| Edit profile | name, bio | ✓ (no avatar/banner upload yet) |
+| Preferences | Following feed, thread reply sort, content / post languages | ✓ (account preferences; languages on the device) |
+| Muted words | words & tags, hidden from Home feeds | ✓ (no expiry UI; not in threads/search yet) |
 | Rich text | facets (UTF-8 byte ranges) | ✓ (`src/api.ts` `segments`) |
 | Embeds | images, link cards, quotes, record+media, video | ✓ (video shows its poster) |
 | Auth | @atproto/api session + refresh | OAuth (PAR, PKCE, DPoP; `src/oauth.ts`), session in `nsh` `Storage`, token refresh |
 | Theme | ALF tokens, light/dark | `theme.json` (shadcn cssVars) with Bluesky colors, follows system dark mode |
 | Icons | SVG components | the same SVGs from `assets/icons/ui`, tinted natively |
 
-Not ported yet: DMs (chat.bsky), custom feed picker, lists/starter packs, labels & muted words, edit profile, image/video upload in the
+Not ported yet: DMs (chat.bsky), feed picker/discovery, list screens/starter packs, content labels, image/video upload in the
 composer, video playback, push notifications, i18n (lingui), onboarding/signup.
 
 ## Layout
