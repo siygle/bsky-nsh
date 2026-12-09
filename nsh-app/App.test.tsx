@@ -949,3 +949,17 @@ test("Home: a pinned list is a tab of its members' posts", async () => {
   await app.waitFor(`id:list-${LIST} >> text:Posted by a friend`);
   expect(called("app.bsky.feed.getListFeed")[0].q.get("list")).toBe(LIST);
 });
+
+test("language names fall back to a name table where Intl.DisplayNames is missing", async () => {
+  const { languageName } = await import("./src/languages");
+  const saved = Object.getOwnPropertyDescriptor(Intl, "DisplayNames");
+  Object.defineProperty(Intl, "DisplayNames", { value: undefined, configurable: true });
+  try {
+    expect(languageName("en")).toBe("English");
+    expect(languageName("zh")).toBe("Chinese");
+    expect(languageName("th")).toBe("Thai");
+    expect(languageName("xx")).toBe("xx");
+  } finally {
+    if (saved) Object.defineProperty(Intl, "DisplayNames", saved);
+  }
+});

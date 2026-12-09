@@ -10,14 +10,42 @@ export const LANGUAGES = [
   "en", "zh", "ja", "ko", "es", "pt", "fr", "de", "it", "nl", "sv", "pl", "uk", "ru", "tr", "ar", "hi", "id", "vi", "th",
 ] as const;
 
+/** Names used where `Intl.DisplayNames` is missing (the GPUI host), in English as the app's UI. */
+const NAMES: Record<(typeof LANGUAGES)[number], string> = {
+  en: "English",
+  zh: "Chinese",
+  ja: "Japanese",
+  ko: "Korean",
+  es: "Spanish",
+  pt: "Portuguese",
+  fr: "French",
+  de: "German",
+  it: "Italian",
+  nl: "Dutch",
+  sv: "Swedish",
+  pl: "Polish",
+  uk: "Ukrainian",
+  ru: "Russian",
+  tr: "Turkish",
+  ar: "Arabic",
+  hi: "Hindi",
+  id: "Indonesian",
+  vi: "Vietnamese",
+  th: "Thai",
+};
+
 export function languageName(code: string) {
   try {
     const Names = (Intl as unknown as { DisplayNames?: new (l: string[], o: object) => { of(c: string): string | undefined } }).DisplayNames;
-    if (Names) return new Names([locale()], { type: "language" }).of(code) ?? code;
+    if (Names) {
+      const name = new Names([locale()], { type: "language" }).of(code);
+      // Some engines echo the code back when they don't know it.
+      if (name && name !== code) return name;
+    }
   } catch {
     // no names for this locale
   }
-  return code;
+  return NAMES[code as keyof typeof NAMES] ?? code;
 }
 
 const deviceLanguage = () => (locale().split("-")[0] || "en").toLowerCase();
