@@ -83,3 +83,35 @@ Not covered by tests: `logout()` → revoke (Settings' sign-out goes through a s
   The system TabBar can't be pressed by the test driver (use `adb shell input tap`).
 - `numberOfLines` is a style (`line-clamp-N`), not a Text prop. Custom tokens (`like`, `repost`) are typed
   `string | number` by `token()`: wrap in `String()`.
+
+## Feature migration (after OAuth)
+
+Inventory: the RN app (`src/routes.ts`, `src/screens`, `src/view/screens`, `src/components/PostControls`) against
+`nsh-app`. "Stable" = shipped in RN to everyone, not behind a gate/beta flag, not marked experimental.
+One local commit per feature; each adds headless tests (stubbed network) to `App.test.tsx`.
+
+| # | Feature (RN) | Stable in RN | nsh-app | Notes |
+|---|---|---|---|---|
+| 1 | Post menu: copy link, copy text, translate, delete own post | yes | migrated | `AlertDialog` action sheet, `Clipboard`, `openUrl` |
+| 2 | Pinned post on profiles | yes | migrated | `getAuthorFeed includePins`, `reasonPin` |
+| 3 | Followers / Following lists (`ProfileFollowers`, `ProfileFollows`) | yes | migrated | `app.bsky.graph.getFollowers/getFollows` |
+| 4 | Liked by / Reposted by / Quotes (`PostLikedBy`, `PostRepostedBy`, `PostQuotes`) | yes | migrated | `getLikes`, `getRepostedBy`, `getQuotes` |
+| 5 | Mute / block accounts, Moderation → muted / blocked lists | yes | migrated | `app.bsky.graph.muteActor`, `app.bsky.graph.block` records |
+| 6 | Bookmarks (save post, Saved screen) | yes | migrated | `app.bsky.bookmark.*` |
+| 7 | Appearance: light / dark / system | yes | migrated | `setColorScheme`; one more `Storage` key |
+| 8 | Saved / pinned custom feeds on Home, feed screen | yes | pending | reads `app.bsky.actor.getPreferences` (`savedFeedsPrefV2`) + `getFeedGenerators` |
+| 9 | Edit profile (name, bio) | yes | pending | `getRecord` + `putRecord` with `swapRecord`; avatar/banner need #10 |
+| 10 | Images in the composer | yes | pending | `Picker` exists; `oauth.pdsRequest` only sends string bodies, needs a binary body for `uploadBlob` |
+| 11 | Video playback | yes | pending | NSH has `Video`; HLS playlists need checking on each host (GUI test) |
+| 12 | Muted words, content labels / moderation prefs | yes | pending | preferences read/write + label rendering; large |
+| 13 | Lists, starter packs, feed discovery (`Feeds`, `ProfileList`, `StarterPack`) | yes | pending | large; after #8 |
+| 14 | Thread / following-feed preferences, content languages | yes | pending | server preferences |
+| 15 | Notification filters (tabs) | partly | pending | the fork's newest tabs (`GroupedNotificationsFeed`) are recent; check before porting |
+| 16 | i18n (lingui) | yes | pending | NSH has `nsh/i18n`; large mechanical work |
+| 17 | DMs (`chat.bsky`) | yes | blocked | needs OAuth scope `transition:chat.bsky` in the client metadata + `atproto-proxy` → owner decision |
+| 18 | Push notifications | yes | blocked | needs a push service / background delivery: new architecture |
+| 19 | Sign-up / onboarding | yes | blocked | OAuth sign-up (`prompt=create`) or a web hand-off: owner decision |
+| — | App passwords settings, Find contacts, age assurance, app icon, Atmosphere, debug screens | — | not planned | not needed with OAuth, platform-specific, gated or internal |
+
+Order: small, high-value, no new pieces first (1–7), then preferences-backed features (8, 9, 14, 12), then media
+(10, 11), then large surfaces (13, 16). 17–19 wait for the owner.
