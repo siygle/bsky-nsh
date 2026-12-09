@@ -131,3 +131,28 @@ Next: #12 content labels (labeler prefs + label rendering: large), #13 list / fe
 
 Order: small, high-value, no new pieces first (1–7), then preferences-backed features (8, 9, 14, 12), then media
 (10, 11), then large surfaces (13, 16). 17–19 wait for the owner.
+
+## GUI test fixes (OmaBot on the Omarchy VM, 7bc5c68 / 94635ea)
+
+- Languages showed only codes (en, zh…) on GPUI: no `Intl.DisplayNames` there. `d73a347`: static English name table
+  in `src/languages.ts`, used when `Intl.DisplayNames` is missing or echoes the code.
+- `ToggleRow`, default look: the off thumb was `bg-background` (1.2:1 on the muted track, dark and light). `707fb95`:
+  `bg-muted-foreground` (5.3:1 dark, 3.9:1 light), `primary-foreground` when on.
+- The New post FAB covered the bottom-right toggles on Settings pages: `707fb95` hides the FAB on Settings and its
+  pages (languages, feedPrefs, threadPrefs, mutedWords), since Languages' bottom spacer only helps at the end of the scroll.
+- `nsh test App.test.tsx`: 42 tests.
+
+Findings to report upstream to NSH (not app-side, no app change):
+- (a) Action sheets (`AlertDialog` `presentation: "actionSheet"`) show in a separate blank window (class
+  `xyz.blueskyweb.nsh`) that Hyprland tiles beside the app, present from launch. The app opens no windows; the API
+  has no in-window/overlay option. GPUI host.
+- (b) Icons missing on first paint until a mouse move: icons are bundled SVG `<Image>`s tinted with the reactive
+  `token("foreground")`; nothing in the app defers them. Probably the host's repaint. Unconfirmed.
+- (c) A narrow window first lays out the wide sidebar: layout follows the reactive `windowSize()` (wide ≥ 800;
+  nsh.json `defaultSize` 1100×800). Likely the host reports the default size before the real one.
+- (d) Omarchy live theme/rounding updates off when `process.dataDir` is null: app-side. `src/omarchy.ts` returns
+  before starting the inotifywait / socat watchers when there is no data directory. The watchers only read, so the
+  early return could go, but NSH's docs say a child's default `cwd` is the data directory: unverified whether
+  `spawn` works on a host without one. Not changed; check on the GPUI host first.
+- (e) `.SystemUIFont` warning: the string `failed to load font … : .SystemUIFont` is in `nsh-gpui-host`
+  (`gpui::text_system`); not in the app or theme.json. GPUI host.
