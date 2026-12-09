@@ -264,6 +264,7 @@ export const getBlocks = (cursor?: string) =>
   xrpc<{ blocks: T.ProfileView[]; cursor?: string }>("GET", "app.bsky.graph.getBlocks", { params: { limit: 50, cursor } });
 export const getBookmarks = (cursor?: string) =>
   xrpc<{ bookmarks: T.BookmarkView[]; cursor?: string }>("GET", "app.bsky.bookmark.getBookmarks", { params: { limit: 50, cursor } });
+export const putPreferences = (preferences: T.Preference[]) => (requireDid(), xrpc("POST", "app.bsky.actor.putPreferences", { body: { preferences } }));
 export const getPreferences = () => xrpc<{ preferences: T.Preference[] }>("GET", "app.bsky.actor.getPreferences");
 export const getFeedGenerators = (feeds: string[]) =>
   xrpc<{ feeds: T.GeneratorView[] }>("GET", "app.bsky.feed.getFeedGenerators", { params: { feeds } });

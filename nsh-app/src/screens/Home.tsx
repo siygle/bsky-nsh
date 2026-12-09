@@ -2,6 +2,7 @@ import { effect, resource, signal, untracked, View } from "nsh";
 import * as api from "../api";
 import { createPager, PagedList, type Pager } from "../Feed";
 import { FeedPost } from "../Post";
+import { homeFeedPref, loadPreferences, SAVED_FEEDS, tuneTimeline } from "../prefs";
 import { openThread } from "../state";
 import { TabStrip } from "../ui";
 import type * as T from "../types";
@@ -21,8 +22,8 @@ const keyOf = (i: T.FeedViewPost) => i.post.uri + (i.reason?.by?.did ?? "");
 /** The account's pinned feeds, in its order (`savedFeedsPrefV2`), as the official app's Home tabs.
  *  Lists (`type: "list"`) wait for list support; unknown feeds are dropped. */
 export async function pinnedTabs(): Promise<HomeTab[]> {
-  const { preferences } = await api.getPreferences();
-  const pref = preferences.find((p) => p.$type === "app.bsky.actor.defs#savedFeedsPrefV2") as { items?: T.SavedFeed[] } | undefined;
+  const preferences = await loadPreferences();
+  const pref = preferences.find((p) => p.$type === SAVED_FEEDS) as { items?: T.SavedFeed[] } | undefined;
   const pinned = (pref?.items ?? []).filter((i) => i.pinned && (i.type === "timeline" || i.type === "feed"));
   if (!pinned.length) return [FOLLOWING, DISCOVER];
   const uris = pinned.filter((i) => i.type === "feed").map((i) => i.value);
@@ -61,8 +62,18 @@ export function Home() {
     let p = pagers.get(t.id);
     if (!p) {
       p = createPager<T.FeedViewPost>(async (cursor) => {
-        const page = t.feed ? await api.getFeed(t.feed, cursor) : await api.getTimeline(cursor);
-        return { items: page.feed, cursor: page.cursor };
+        if (t.feed) {
+          const page = await api.getFeed(t.feed, cursor);
+          return { items: page.feed, cursor: page.cursor };
+        }
+        await loadPreferences().catch(() => []);
+        // A page the filters empty would end the list: read on, a few pages at most.
+        for (let n = 0; ; n++) {
+          const page = await api.getTimeline(cursor);
+          const items = tuneTimeline(page.feed, homeFeedPref(), api.session()?.did);
+          if (items.length || !page.cursor || n === 2) return { items, cursor: page.cursor };
+          cursor = page.cursor;
+        }
       }, keyOf);
       pagers.set(t.id, p);
     }

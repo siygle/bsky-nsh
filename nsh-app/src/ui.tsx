@@ -1,5 +1,6 @@
 // Shared building blocks: icons, avatar, buttons, headers. Each follows the platform's look (src/look.ts).
 import { Image, Text, token, View, type JSX } from "nsh";
+import { Switch } from "nsh/base";
 import defaultAvatar from "../assets/default-avatar.png";
 import home from "../assets/icons/home.svg";
 import homeFill from "../assets/icons/home-fill.svg";
@@ -218,4 +219,38 @@ export function TabStrip<T extends string>(props: {
 
 export function displayName(p: { displayName?: string; handle: string }) {
   return p.displayName?.trim() || p.handle;
+}
+
+/** A setting that is on or off: the label, then the platform's switch (Material 3's, Omarchy's squared one). */
+export function ToggleRow(props: { label: string; detail?: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <View class="flex-row items-center gap-3 border-b border-border px-4 py-3">
+      <View class="flex-1">
+        <Text class="text-base text-foreground">{props.label}</Text>
+        <If when={props.detail}>
+          <Text class="text-sm text-muted-foreground">{props.detail}</Text>
+        </If>
+      </View>
+      <Switch
+        checked={props.checked}
+        disabled={props.disabled}
+        accessibilityLabel={props.label}
+        onChange={({ checked }) => props.onChange(checked)}
+        trackClass={
+          isMaterial()
+            ? "h-8 w-[52px] justify-center rounded-full border-2 border-border bg-muted px-1 checked:border-primary checked:bg-primary disabled:opacity-40"
+            : isOmarchy()
+              ? "h-5 w-9 justify-center rounded-(--radius) border border-input px-0.5 checked:border-primary checked:bg-primary disabled:opacity-40"
+              : "h-[31px] w-[51px] justify-center rounded-full bg-muted px-0.5 checked:bg-primary disabled:opacity-40"
+        }
+        thumbClass={
+          isMaterial()
+            ? "h-4 w-4 rounded-full bg-muted-foreground checked:h-6 checked:w-6 checked:translate-x-5 checked:bg-primary-foreground"
+            : isOmarchy()
+              ? "h-3.5 w-3.5 rounded-(--radius) bg-muted-foreground checked:translate-x-4 checked:bg-primary-foreground"
+              : "h-[27px] w-[27px] rounded-full bg-background checked:translate-x-5"
+        }
+      />
+    </View>
+  );
 }

@@ -65,6 +65,7 @@ export function Settings() {
       </If>
       <If when={api.session()}>
         <Row label="Saved posts" onPress={() => push({ name: "saved" })} />
+        <Row label="Following feed preferences" onPress={() => push({ name: "feedPrefs" })} />
         <Row label="Muted accounts" onPress={() => push({ name: "people", kind: "mutes", subject: "" })} />
         <Row label="Blocked accounts" onPress={() => push({ name: "people", kind: "blocks", subject: "" })} />
       </If>

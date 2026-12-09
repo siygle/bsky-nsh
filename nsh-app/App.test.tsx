@@ -738,3 +738,55 @@ test("signed out, Settings is reachable from the sign-in screen (appearance with
   await app.press("label:Appearance");
   await app.waitUntil(() => app.storage()["bsky.appearance"] === "dark");
 });
+
+// ---- Following feed preferences ----
+
+test("tuneTimeline applies the Following feed's filters as the official app does", async () => {
+  const { tuneTimeline, FEED_VIEW } = await import("./src/prefs");
+  const carol = { did: "did:plc:carol", handle: "carol.test", viewer: {} };
+  const followed = { ...bob, viewer: { following: "at://x/app.bsky.graph.follow/1" } };
+  const plain = postBy(bob, 1);
+  const repost = { ...postBy(bob, 2), reason: { $type: "app.bsky.feed.defs#reasonRepost", by: carol } };
+  const quote = { post: { ...postBy(bob, 3).post, embed: { $type: "app.bsky.embed.record#view", record: { $type: "x", uri: "at://q" } } } };
+  const replyTo = (to: object, i: number) => {
+    const parent = { ...postBy(to as typeof me, 90 + i).post };
+    const p = postBy(bob, i);
+    return { post: { ...p.post, record: { ...p.post.record, reply: { root: { uri: parent.uri, cid: "c" }, parent: { uri: parent.uri, cid: "c" } } } }, reply: { root: parent, parent } };
+  };
+  const toFollowed = replyTo(followed, 4);
+  const toStranger = replyTo(carol, 5);
+  const toMe = replyTo(me, 6);
+  const all = [plain, repost, quote, toFollowed, toStranger, toMe] as never[];
+  const uris = (l: { post: { uri: string } }[]) => l.map((i) => i.post.uri.split("/").pop());
+
+  expect(uris(tuneTimeline(all, { $type: FEED_VIEW, feed: "home" }, ALICE))).toEqual(["p1", "p2", "p3", "p4", "p6"]);
+  expect(uris(tuneTimeline(all, { $type: FEED_VIEW, feed: "home", hideRepliesByUnfollowed: false }, ALICE))).toEqual(["p1", "p2", "p3", "p4", "p5", "p6"]);
+  expect(uris(tuneTimeline(all, { $type: FEED_VIEW, feed: "home", hideReplies: true, hideReposts: true, hideQuotePosts: true }, ALICE))).toEqual(["p1"]);
+});
+
+test("Following feed preferences are saved with the account's other preferences, and the feed follows them", async () => {
+  let prefs: object[] = savedFeeds([{ type: "timeline", value: "following", pinned: true }]).preferences;
+  const repost = { ...postBy(bob, 2, "A repost"), reason: { $type: "app.bsky.feed.defs#reasonRepost", by: bob } };
+  const { app, called } = await signedIn({
+    "app.bsky.actor.getProfile": () => ({ ...me, followersCount: 0, followsCount: 0, postsCount: 0 }),
+    "app.bsky.actor.getPreferences": () => ({ preferences: prefs }),
+    "app.bsky.actor.putPreferences": (_, b) => {
+      prefs = b.preferences;
+      return {};
+    },
+    "app.bsky.feed.getTimeline": () => ({ feed: [postBy(bob, 1, "An original"), repost] }),
+  });
+  await app.waitFor("id:following-feed >> text:A repost");
+  await app.press("label:Profile");
+  await app.press("label:Settings");
+  await app.press("label:Following feed preferences");
+  await app.press("label:Show reposts");
+  await app.waitUntil(() => called("app.bsky.actor.putPreferences").length === 1);
+  const put = called("app.bsky.actor.putPreferences")[0].body.preferences;
+  expect(put).toContainEqual({ $type: "app.bsky.actor.defs#feedViewPref", feed: "home", hideReposts: true });
+  expect(put).toContainEqual({ $type: "app.bsky.actor.defs#adultContentPref", enabled: false });
+  expect(put.filter((p: { $type: string }) => p.$type === "app.bsky.actor.defs#savedFeedsPrefV2")).toHaveLength(1);
+  await app.press("label:Home");
+  await app.waitFor("id:following-feed >> text:An original");
+  await app.waitUntil(() => !app.shows("id:following-feed >> text:A repost"));
+});
