@@ -158,3 +158,10 @@ Findings to report upstream to NSH (not app-side, no app change):
   `followOmarchy` stops at `detect()`. GUI check: the log no longer shows the cwd error.
 - (e) `.SystemUIFont` warning: the string `failed to load font … : .SystemUIFont` is in `nsh-gpui-host`
   (`gpui::text_system`); not in the app or theme.json. GPUI host.
+- (f) Omarchy rounding never applied on GPUI, live or after restart (OmaBot round 4, Lua-config Hyprland): app-side,
+  likely fix `e34fc8125`→ next commit. `src/omarchy.ts` asked `hyprctl -j getoption decoration:rounding` (colon).
+  With the Lua config the option is spelled `decoration.rounding`; the colon spelling answers "no such option"
+  (exit 0, not JSON), so the app fell back to 0. Now both spellings are tried, and `parseRounding` reads JSON and
+  plain-text output. Not yet confirmed on the VM (see the commands for OmaBot in the report). The live path is fine:
+  `hyprctl reload` emits `configreloaded`, which the socat watcher matches; `hyprctl eval` emits nothing, so an
+  eval-only change isn't picked up until the next reload or restart (Hyprland behaviour, not the app's).

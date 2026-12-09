@@ -978,3 +978,13 @@ test("narrow windows: no New post FAB over Settings and its pages", async () => 
   await app.back();
   await app.waitFor("label:New post");
 });
+
+test("parseRounding: hyprctl getoption as JSON or plain text; no value for 'no such option'", async () => {
+  const { parseRounding } = await import("./src/omarchy");
+  expect(parseRounding('{"option": "decoration:rounding", "int": 20, "set": true }')).toBe(20);
+  expect(parseRounding('{"option": "decoration.rounding", "int": 8, "set": false }')).toBe(8);
+  expect(parseRounding("int: 20\nset: true\n")).toBe(20);
+  expect(parseRounding("no such option")).toBe(undefined);
+  expect(parseRounding("unknown request")).toBe(undefined);
+  expect(parseRounding("")).toBe(undefined);
+});

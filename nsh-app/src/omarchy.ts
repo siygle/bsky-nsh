@@ -101,11 +101,31 @@ const home = () => os.homedir();
 const stateDir = () => `${home()}/.local/state/omarchy/current`;
 const colorsPath = () => `${stateDir()}/theme/colors.toml`;
 
+/** The rounding in `hyprctl getoption decoration…rounding` output: JSON (`{"option": …, "int": 20, "set": true}`)
+ *  or the plain text (`int: 20`, `set: true`). `undefined` when there is no value ("no such option", errors). */
+export function parseRounding(stdout: string): number | undefined {
+  const text = stdout.trim();
+  if (!text || /no such option|unknown|error/i.test(text)) return undefined;
+  try {
+    const v = JSON.parse(text) as { int?: unknown; float?: unknown };
+    const n = typeof v.int === "number" ? v.int : typeof v.float === "number" ? v.float : undefined;
+    return n === undefined ? undefined : Math.max(0, n);
+  } catch {
+    // plain text
+  }
+  const m = /^(?:int|float):\s*(-?\d+(?:\.\d+)?)\s*$/m.exec(text);
+  return m ? Math.max(0, Number(m[1])) : undefined;
+}
+
+/** Hyprland's window rounding. The option is `decoration:rounding` with the old (hyprlang) config and
+ *  `decoration.rounding` with the Lua config (Hyprland 0.55+); each answers "no such option" for the other's
+ *  spelling. `-j` gives JSON. */
 async function rounding(): Promise<number> {
-  for (const args of [["-j", "getoption", "decoration:rounding"], ["-i", "0", "-j", "getoption", "decoration:rounding"]]) {
+  for (const option of ["decoration:rounding", "decoration.rounding"]) {
     try {
-      const r = await process.run("hyprctl", args, { timeoutMs: 2000 });
-      if (r.code === 0) return JSON.parse(r.stdout).int ?? 0;
+      const r = await process.run("hyprctl", ["-j", "getoption", option], { timeoutMs: 2000 });
+      const n = r.code === 0 ? parseRounding(r.stdout) : undefined;
+      if (n !== undefined) return n;
     } catch {
       // not Hyprland, or not granted
     }
