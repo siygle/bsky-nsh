@@ -332,13 +332,13 @@ export function HighlightedPost(props: { post: T.PostView }) {
       <If when={p().embed}>{(e) => <Embed embed={e()} />}</If>
       <Text class="text-sm text-muted-foreground">{new Date(p().record.createdAt).toLocaleString()}</Text>
       <View class="flex-row gap-4 border-y border-border py-2.5">
-        <Text class="text-sm text-muted-foreground">
+        <Text class="text-sm text-muted-foreground active:opacity-60" onPress={() => push({ name: "people", kind: "reposts", subject: p().uri })}>
           <Text class="font-bold text-foreground">{i().repostCount}</Text> reposts
         </Text>
-        <Text class="text-sm text-muted-foreground">
+        <Text class="text-sm text-muted-foreground active:opacity-60" onPress={() => push({ name: "quotes", uri: p().uri })}>
           <Text class="font-bold text-foreground">{p().quoteCount ?? 0}</Text> quotes
         </Text>
-        <Text class="text-sm text-muted-foreground">
+        <Text class="text-sm text-muted-foreground active:opacity-60" onPress={() => push({ name: "people", kind: "likes", subject: p().uri })}>
           <Text class="font-bold text-foreground">{i().likeCount}</Text> likes
         </Text>
       </View>

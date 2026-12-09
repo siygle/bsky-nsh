@@ -10,10 +10,11 @@ export type Route =
   | { name: "thread"; uri: string }
   | { name: "search"; q: string }
   | { name: "settings" }
-  | { name: "people"; kind: PeopleKind; subject: string };
+  | { name: "people"; kind: PeopleKind; subject: string }
+  | { name: "quotes"; uri: string };
 
-/** Lists of accounts: an account's followers and follows. */
-export type PeopleKind = "followers" | "follows";
+/** Lists of accounts: an account's followers and follows; who liked or reposted a post. */
+export type PeopleKind = "followers" | "follows" | "likes" | "reposts";
 
 export type Tab = "home" | "search" | "notifications" | "profile";
 export const TABS: Tab[] = ["home", "search", "notifications", "profile"];

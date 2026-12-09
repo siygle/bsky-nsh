@@ -17,7 +17,7 @@ import { homeFeed } from "./src/screens/Home";
 import { Home } from "./src/screens/Home";
 import { Login } from "./src/screens/Login";
 import { Notifications } from "./src/screens/Notifications";
-import { People, PEOPLE_TITLES } from "./src/screens/People";
+import { People, PEOPLE_TITLES, Quotes } from "./src/screens/People";
 import { Profile } from "./src/screens/Profile";
 import { Search } from "./src/screens/Search";
 import { Settings } from "./src/screens/Settings";
@@ -57,6 +57,8 @@ function titleOf(t: Tab, r: Route) {
       return "Settings";
     case "people":
       return PEOPLE_TITLES[r.kind];
+    case "quotes":
+      return "Quotes";
   }
 }
 
@@ -99,6 +101,8 @@ function Page(props: { tab: Tab; route: Route; depth: () => number }) {
           <Search initialQuery={r.q} />
         ) : r.name === "people" ? (
           <People kind={r.kind} subject={r.subject} />
+        ) : r.name === "quotes" ? (
+          <Quotes uri={r.uri} />
         ) : (
           <Settings />
         )}

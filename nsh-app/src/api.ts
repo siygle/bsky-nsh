@@ -252,6 +252,12 @@ export const getFollowers = (actor: string, cursor?: string) =>
   xrpc<{ followers: T.ProfileView[]; cursor?: string }>("GET", "app.bsky.graph.getFollowers", { params: { actor, limit: 50, cursor } });
 export const getFollows = (actor: string, cursor?: string) =>
   xrpc<{ follows: T.ProfileView[]; cursor?: string }>("GET", "app.bsky.graph.getFollows", { params: { actor, limit: 50, cursor } });
+export const getLikes = (uri: string, cursor?: string) =>
+  xrpc<{ likes: { actor: T.ProfileView }[]; cursor?: string }>("GET", "app.bsky.feed.getLikes", { params: { uri, limit: 50, cursor } });
+export const getRepostedBy = (uri: string, cursor?: string) =>
+  xrpc<{ repostedBy: T.ProfileView[]; cursor?: string }>("GET", "app.bsky.feed.getRepostedBy", { params: { uri, limit: 50, cursor } });
+export const getQuotes = (uri: string, cursor?: string) =>
+  xrpc<{ posts: T.PostView[]; cursor?: string }>("GET", "app.bsky.feed.getQuotes", { params: { uri, limit: 30, cursor } });
 export const resolveHandle = (handle: string) =>
   xrpc<{ did: string }>("GET", "com.atproto.identity.resolveHandle", { params: { handle } });
 

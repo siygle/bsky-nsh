@@ -504,3 +504,27 @@ test("a profile's follower and following counts open the lists", async () => {
   await app.press("id:people-follows >> text:Dave");
   await app.waitUntil(() => called("app.bsky.actor.getProfile").some((c) => c.q.get("actor") === "did:plc:dave"));
 });
+
+test("a post's counts open who liked it, who reposted it, and its quotes", async () => {
+  const p = postBy(bob, 4, "Counted post");
+  const carol = { did: "did:plc:carol", handle: "carol.test", displayName: "Carol" };
+  const { app, called } = await signedIn({
+    "app.bsky.feed.getTimeline": () => ({ feed: [p] }),
+    "app.bsky.feed.getPostThread": () => ({ thread: { $type: "app.bsky.feed.defs#threadViewPost", post: p.post, replies: [] } }),
+    "app.bsky.feed.getLikes": () => ({ likes: [{ actor: carol, createdAt: "", indexedAt: "" }] }),
+    "app.bsky.feed.getRepostedBy": () => ({ repostedBy: [{ did: "did:plc:dave", handle: "dave.test", displayName: "Dave" }] }),
+    "app.bsky.feed.getQuotes": () => ({ posts: [postBy(carol as typeof me, 9, "Quoting Bob").post] }),
+  });
+  await app.press("id:following-feed >> text:Counted post");
+  await app.waitFor("id:thread >> text:2 likes");
+  await app.press("text:2 likes");
+  await app.waitFor("id:people-likes >> text:Carol");
+  expect(called("app.bsky.feed.getLikes")[0].q.get("uri")).toBe(p.post.uri);
+  await app.back();
+  await app.press("text:1 reposts");
+  await app.waitFor("id:people-reposts >> text:Dave");
+  await app.back();
+  await app.press("text:1 quotes");
+  await app.waitFor("id:quotes >> text:Quoting Bob");
+  expect(called("app.bsky.feed.getQuotes")[0].q.get("uri")).toBe(p.post.uri);
+});

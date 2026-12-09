@@ -1,13 +1,16 @@
-// Lists of accounts: an account's followers and follows.
+// Lists of accounts (an account's followers and follows, who liked or reposted a post) and a post's quotes.
 import * as api from "../api";
 import { createPager, PagedList, type Page } from "../Feed";
-import { openProfile, type PeopleKind } from "../state";
+import { FeedPost } from "../Post";
+import { openProfile, openThread, type PeopleKind } from "../state";
 import { ActorRow } from "./Search";
 import type * as T from "../types";
 
 export const PEOPLE_TITLES: Record<PeopleKind, string> = {
   followers: "Followers",
   follows: "Following",
+  likes: "Liked by",
+  reposts: "Reposted by",
 };
 
 const LOADERS: Record<PeopleKind, (subject: string, cursor?: string) => Promise<Page<T.ProfileView>>> = {
@@ -19,11 +22,21 @@ const LOADERS: Record<PeopleKind, (subject: string, cursor?: string) => Promise<
     const r = await api.getFollows(s, c);
     return { items: r.follows, cursor: r.cursor };
   },
+  likes: async (s, c) => {
+    const r = await api.getLikes(s, c);
+    return { items: r.likes.map((l) => l.actor), cursor: r.cursor };
+  },
+  reposts: async (s, c) => {
+    const r = await api.getRepostedBy(s, c);
+    return { items: r.repostedBy, cursor: r.cursor };
+  },
 };
 
 const EMPTY: Record<PeopleKind, string> = {
   followers: "No followers yet.",
   follows: "Not following anyone yet.",
+  likes: "Nobody has liked this yet.",
+  reposts: "Nobody has reposted this yet.",
 };
 
 export function People(props: { kind: PeopleKind; subject: string }) {
@@ -31,6 +44,18 @@ export function People(props: { kind: PeopleKind; subject: string }) {
   return (
     <PagedList pager={pager} testID={`people-${props.kind}`} keyOf={(a) => a.did} emptyText={EMPTY[props.kind]} onOpen={(a) => openProfile(a.did)}>
       {(a) => <ActorRow actor={a()} />}
+    </PagedList>
+  );
+}
+
+export function Quotes(props: { uri: string }) {
+  const pager = createPager<T.PostView>(async (cursor) => {
+    const r = await api.getQuotes(props.uri, cursor);
+    return { items: r.posts, cursor: r.cursor };
+  }, (p) => p.uri);
+  return (
+    <PagedList pager={pager} testID="quotes" keyOf={(p) => p.uri} emptyText="No quotes yet." onOpen={(p) => openThread(p.uri)} postOf={(p) => p}>
+      {(p) => <FeedPost item={{ post: p() }} />}
     </PagedList>
   );
 }
