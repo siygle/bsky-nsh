@@ -1,6 +1,7 @@
 // Server-side preferences the official app has screens for: the Following feed's filters, thread sorting.
 import { resource, signal, Text, View, type JSX } from "nsh";
-import { FEED_VIEW, homeFeedPref, loadPreferences, putPreference, type FeedViewPref } from "../prefs";
+import { FEED_VIEW, homeFeedPref, loadPreferences, putPreference, THREAD_SORTS, THREAD_VIEW, threadSort, type FeedViewPref, type ThreadSort } from "../prefs";
+import { pressCls, ripple } from "../look";
 import { postedAt, showToast } from "../state";
 import { ErrorText, Spinner, ToggleRow } from "../ui";
 
@@ -51,6 +52,44 @@ export function FollowingFeedPrefs() {
             />
             <ToggleRow label="Show reposts" checked={!pref().hideReposts} onChange={(on) => set({ hideReposts: !on })} />
             <ToggleRow label="Show quote posts" checked={!pref().hideQuotePosts} onChange={(on) => set({ hideQuotePosts: !on })} />
+          </View>
+        );
+      }}
+    </WithPreferences>
+  );
+}
+
+export function ThreadPrefs() {
+  return (
+    <WithPreferences>
+      {() => {
+        const sort = signal<ThreadSort>(threadSort());
+        const choose = (next: ThreadSort) => {
+          const before = sort();
+          if (next === before) return;
+          sort.set(next);
+          save(() => putPreference({ $type: THREAD_VIEW, sort: next }), () => sort.set(before));
+        };
+        return (
+          <View>
+            <Text class="px-4 pb-2 pt-4 text-sm text-muted-foreground">Sort replies</Text>
+            <Each of={THREAD_SORTS} key={(s) => s.id}>
+              {(s) => (
+                <View
+                  role="radio"
+                  accessibilityLabel={s().label}
+                  accessibilityState={{ checked: sort() === s().id }}
+                  onPress={() => choose(s().id)}
+                  android={ripple()}
+                  class={`flex-row items-center border-b border-border px-4 py-4 ${pressCls()}`}
+                >
+                  <Text class="flex-1 text-base text-foreground">{s().label}</Text>
+                  <If when={sort() === s().id}>
+                    <Text class="text-base font-bold text-primary">✓</Text>
+                  </If>
+                </View>
+              )}
+            </Each>
           </View>
         );
       }}

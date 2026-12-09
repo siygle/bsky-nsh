@@ -790,3 +790,42 @@ test("Following feed preferences are saved with the account's other preferences,
   await app.waitFor("id:following-feed >> text:An original");
   await app.waitUntil(() => !app.shows("id:following-feed >> text:A repost"));
 });
+
+test("thread replies follow the account's sort preference, and changing it is saved", async () => {
+  const at = (min: number) => new Date(Date.UTC(2026, 0, 1, 0, min)).toISOString();
+  const reply = (i: number, min: number, likes: number) => {
+    const p = postBy(bob, i, `Reply ${i}`).post;
+    return { $type: "app.bsky.feed.defs#threadViewPost", post: { ...p, likeCount: likes, record: { ...p.record, createdAt: at(min) } }, replies: [] };
+  };
+  const root = postBy(bob, 1, "Root post");
+  let prefs: object[] = [{ $type: "app.bsky.actor.defs#threadViewPref", sort: "oldest" }];
+  const { app, called } = await signedIn({
+    "app.bsky.actor.getProfile": () => ({ ...me, followersCount: 0, followsCount: 0, postsCount: 0 }),
+    "app.bsky.actor.getPreferences": () => ({ preferences: prefs }),
+    "app.bsky.actor.putPreferences": (_, b) => {
+      prefs = b.preferences;
+      return {};
+    },
+    "app.bsky.feed.getTimeline": () => ({ feed: [root] }),
+    "app.bsky.feed.getPostThread": () => ({
+      thread: { $type: "app.bsky.feed.defs#threadViewPost", post: root.post, replies: [reply(11, 30, 9), reply(12, 10, 1), reply(13, 20, 5)] },
+    }),
+  });
+  const order = () => app.texts().filter((t) => /^Reply \d+$/.test(t));
+  await app.press("id:following-feed >> text:Root post");
+  await app.waitFor("text:Reply 11");
+  expect(order()).toEqual(["Reply 12", "Reply 13", "Reply 11"]);
+  await app.back();
+
+  await app.press("label:Profile");
+  await app.press("label:Settings");
+  await app.press("label:Thread preferences");
+  await app.press("label:Most-liked replies first");
+  await app.waitUntil(() => called("app.bsky.actor.putPreferences").length === 1);
+  expect(called("app.bsky.actor.putPreferences")[0].body.preferences).toEqual([{ $type: "app.bsky.actor.defs#threadViewPref", sort: "most-likes" }]);
+
+  await app.press("label:Home");
+  await app.press("id:following-feed >> text:Root post");
+  await app.waitFor("text:Reply 11");
+  expect(order()).toEqual(["Reply 11", "Reply 13", "Reply 12"]);
+});

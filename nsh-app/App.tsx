@@ -18,7 +18,7 @@ import { EditProfile } from "./src/screens/EditProfile";
 import { Home } from "./src/screens/Home";
 import { Login } from "./src/screens/Login";
 import { Notifications } from "./src/screens/Notifications";
-import { FollowingFeedPrefs } from "./src/screens/Preferences";
+import { FollowingFeedPrefs, ThreadPrefs } from "./src/screens/Preferences";
 import { People, PEOPLE_TITLES, Quotes, Saved } from "./src/screens/People";
 import { Profile } from "./src/screens/Profile";
 import { Search } from "./src/screens/Search";
@@ -67,6 +67,8 @@ function titleOf(t: Tab, r: Route) {
       return "Edit profile";
     case "feedPrefs":
       return "Following feed";
+    case "threadPrefs":
+      return "Threads";
   }
 }
 
@@ -117,6 +119,8 @@ function Page(props: { tab: Tab; route: Route; depth: () => number }) {
           <EditProfile displayName={r.displayName} description={r.description} />
         ) : r.name === "feedPrefs" ? (
           <FollowingFeedPrefs />
+        ) : r.name === "threadPrefs" ? (
+          <ThreadPrefs />
         ) : (
           <Settings />
         )}

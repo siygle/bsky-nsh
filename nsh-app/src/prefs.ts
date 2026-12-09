@@ -81,3 +81,33 @@ export function tuneTimeline(items: T.FeedViewPost[], pref: FeedViewPref, me?: s
     return true;
   });
 }
+
+// ---- threads ----
+
+export type ThreadSort = "hotness" | "oldest" | "newest" | "most-likes";
+export const THREAD_SORTS: { id: ThreadSort; label: string }[] = [
+  { id: "hotness", label: "Top replies first" },
+  { id: "oldest", label: "Oldest replies first" },
+  { id: "newest", label: "Newest replies first" },
+  { id: "most-likes", label: "Most-liked replies first" },
+];
+
+export const threadSort = (): ThreadSort => {
+  const sort = preferenceOf<T.Preference & { sort?: string }>(preferences(), THREAD_VIEW)?.sort;
+  return THREAD_SORTS.some((s) => s.id === sort) ? (sort as ThreadSort) : "hotness";
+};
+
+/** Sibling replies in the user's order; "hotness" (and modes this app doesn't know) keep the server's. */
+export function sortReplies<N extends { post: T.PostView }>(replies: N[], sort: ThreadSort): N[] {
+  const time = (n: N) => new Date(n.post.record.createdAt).getTime() || 0;
+  switch (sort) {
+    case "oldest":
+      return [...replies].sort((a, b) => time(a) - time(b));
+    case "newest":
+      return [...replies].sort((a, b) => time(b) - time(a));
+    case "most-likes":
+      return [...replies].sort((a, b) => (b.post.likeCount ?? 0) - (a.post.likeCount ?? 0));
+    default:
+      return replies;
+  }
+}

@@ -1,6 +1,7 @@
 import { resource, Scroll, View } from "nsh";
 import * as api from "../api";
 import { FeedPost, HighlightedPost } from "../Post";
+import { loadPreferences, sortReplies, threadSort, type ThreadSort } from "../prefs";
 import { postedAt } from "../state";
 import { ErrorText, Spinner } from "../ui";
 import type * as T from "../types";
@@ -19,11 +20,10 @@ function ancestors(node: ThreadPost): ThreadPost[] {
 }
 
 /** Replies, flattened depth-first with indentation, as the official app's tree view. */
-function flatten(nodes: T.ThreadNode[] | undefined, depth: number, out: { node: ThreadPost; depth: number }[]) {
-  for (const n of nodes ?? []) {
-    if (!isPost(n)) continue;
+function flatten(nodes: T.ThreadNode[] | undefined, depth: number, out: { node: ThreadPost; depth: number }[], sort: ThreadSort) {
+  for (const n of sortReplies((nodes ?? []).filter(isPost), sort)) {
     out.push({ node: n, depth });
-    flatten(n.replies, depth + 1, out);
+    flatten(n.replies, depth + 1, out, sort);
   }
   return out;
 }
@@ -31,7 +31,10 @@ function flatten(nodes: T.ThreadNode[] | undefined, depth: number, out: { node: 
 export function Thread(props: { uri: string }) {
   const data = resource(
     () => `${props.uri}|${postedAt()}`,
-    (key) => api.getPostThread(key.split("|")[0]),
+    async (key) => {
+      const [thread] = await Promise.all([api.getPostThread(key.split("|")[0]), loadPreferences().catch(() => [])]);
+      return thread;
+    },
   );
   const root = () => data()?.thread;
   return (
@@ -50,7 +53,7 @@ export function Thread(props: { uri: string }) {
               {(n) => <FeedPost item={{ post: n().post }} />}
             </Each>
             <HighlightedPost post={t().post} />
-            <Each of={flatten(t().replies, 0, [])} key={(r) => r.node.post.uri}>
+            <Each of={flatten(t().replies, 0, [], threadSort())} key={(r) => r.node.post.uri}>
               {(r) => (
                 <View style={{ paddingLeft: Math.min(r().depth, 4) * 14 }}>
                   <FeedPost item={{ post: r().node.post }} />

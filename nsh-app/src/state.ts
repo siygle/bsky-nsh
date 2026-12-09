@@ -14,7 +14,8 @@ export type Route =
   | { name: "quotes"; uri: string }
   | { name: "saved" }
   | { name: "editProfile"; displayName: string; description: string }
-  | { name: "feedPrefs" };
+  | { name: "feedPrefs" }
+  | { name: "threadPrefs" };
 
 /** Lists of accounts: an account's followers and follows; who liked or reposted a post; the user's mutes and blocks. */
 export type PeopleKind = "followers" | "follows" | "likes" | "reposts" | "mutes" | "blocks";
