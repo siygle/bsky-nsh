@@ -37,15 +37,49 @@ export function preferenceOf<P extends T.Preference>(list: T.Preference[] | null
   return list?.find((p) => matches(p, $type, feed)) as P | undefined;
 }
 
-/** Writes one preference: the server takes the whole list, so it reads the list fresh and replaces only this one,
- *  keeping the others (and those this app doesn't know) as they are. */
-export async function putPreference(pref: T.Preference) {
-  const feed = pref.$type === FEED_VIEW ? (pref.feed as string) : undefined;
+/** Changes one preference: the server takes the whole list, so it reads the list fresh, lets `edit` make the new
+ *  value from the current one (undefined when there is none) and replaces only that, keeping the others (and those
+ *  this app doesn't know) as they are. */
+export async function editPreference<P extends T.Preference>($type: string, edit: (current: P | undefined) => P, feed?: string) {
   const { preferences: current } = await api.getPreferences();
-  const next = [...current.filter((p) => !matches(p, pref.$type, feed)), pref];
+  const pref = edit(current.find((p) => matches(p, $type, feed)) as P | undefined);
+  const next = [...current.filter((p) => !matches(p, $type, feed)), pref];
   await api.putPreferences(next);
   preferences.set(next);
   loading = { did: api.session()!.did, promise: Promise.resolve(next) };
+}
+
+/** Writes one preference (see `editPreference`). */
+export const putPreference = (pref: T.Preference) =>
+  editPreference(pref.$type, () => pref, pref.$type === FEED_VIEW ? (pref.feed as string) : undefined);
+
+// ---- saved and pinned feeds ----
+
+/** Bumped when the saved feeds change: Home reads its tabs again. */
+export const savedFeedsChanged = signal(0);
+
+export interface SavedFeedsPref extends T.Preference {
+  items: T.SavedFeed[];
+}
+
+export const savedFeeds = (): T.SavedFeed[] => preferenceOf<SavedFeedsPref>(preferences(), SAVED_FEEDS)?.items ?? [];
+export const savedFeedOf = (value: string) => savedFeeds().find((i) => i.value === value && i.type !== "timeline");
+
+const newId = () => Array.from({ length: 13 }, () => "234567abcdefghijklmnopqrstuvwxyz"[Math.floor(Math.random() * 32)]).join("");
+
+/** Saves a feed or list, pins it, unpins it or removes it (`state` null), keeping the other items as they are. */
+export async function setSavedFeed(type: "feed" | "list", value: string, state: "pinned" | "saved" | null) {
+  await editPreference<SavedFeedsPref>(SAVED_FEEDS, (cur) => {
+    const items = cur?.items ?? [];
+    const has = items.find((i) => i.value === value && i.type === type);
+    const next = !state
+      ? items.filter((i) => i !== has)
+      : has
+        ? items.map((i) => (i === has ? { ...i, pinned: state === "pinned" } : i))
+        : [...items, { id: newId(), type, value, pinned: state === "pinned" }];
+    return { ...cur, $type: SAVED_FEEDS, items: next };
+  });
+  savedFeedsChanged.update((n) => n + 1);
 }
 
 // ---- the Following feed ----

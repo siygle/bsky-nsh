@@ -149,4 +149,6 @@ export interface GeneratorView {
   displayName: string;
   description?: string;
   avatar?: string;
+  likeCount?: number;
+  viewer?: { like?: string };
 }

@@ -281,6 +281,10 @@ export const getActorLists = (actor: string, cursor?: string) =>
 /** The accounts on a list. */
 export const getListMembers = (list: string, cursor?: string) =>
   xrpc<{ items: { subject: T.ProfileView }[]; cursor?: string }>("GET", "app.bsky.graph.getList", { params: { list, limit: 30, cursor } });
+export const getFeedGenerator = (feed: string) =>
+  xrpc<{ view: T.GeneratorView }>("GET", "app.bsky.feed.getFeedGenerator", { params: { feed } });
+export const getSuggestedFeeds = (cursor?: string) =>
+  xrpc<{ feeds: T.GeneratorView[]; cursor?: string }>("GET", "app.bsky.feed.getSuggestedFeeds", { params: { limit: 25, cursor } });
 export const resolveHandle = (handle: string) =>
   xrpc<{ did: string }>("GET", "com.atproto.identity.resolveHandle", { params: { handle } });
 
@@ -307,6 +311,7 @@ export function deleteRecord(uri: string) {
 
 export const like = (p: T.PostView) => createRecord("app.bsky.feed.like", { subject: { uri: p.uri, cid: p.cid } });
 export const repost = (p: T.PostView) => createRecord("app.bsky.feed.repost", { subject: { uri: p.uri, cid: p.cid } });
+export const likeFeed = (g: T.GeneratorView) => createRecord("app.bsky.feed.like", { subject: { uri: g.uri, cid: g.cid } });
 export const follow = (did: string) => createRecord("app.bsky.graph.follow", { subject: did });
 /** Bookmarks are private, kept by the AppView. */
 export const bookmark = (p: T.PostView) => (requireDid(), xrpc("POST", "app.bsky.bookmark.createBookmark", { body: { uri: p.uri, cid: p.cid } }));

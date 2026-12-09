@@ -18,7 +18,9 @@ export type Route =
   | { name: "threadPrefs" }
   | { name: "languages" }
   | { name: "mutedWords" }
-  | { name: "list"; uri: string };
+  | { name: "list"; uri: string }
+  | { name: "feed"; uri: string }
+  | { name: "feeds" };
 
 /** Lists of accounts: an account's followers and follows; who liked or reposted a post; the user's mutes and blocks. */
 export type PeopleKind = "followers" | "follows" | "likes" | "reposts" | "mutes" | "blocks";
@@ -38,6 +40,7 @@ export const nav = () => stacks[tab()];
 export const push = (r: Route) => nav().push(r);
 export const pop = () => nav().pop();
 export const openProfile = (actor: string) => push({ name: "profile", actor });
+export const openFeed = (uri: string) => push({ name: "feed", uri });
 export const openList = (uri: string) => push({ name: "list", uri });
 export const openThread = (uri: string) => push({ name: "thread", uri });
 

@@ -68,6 +68,7 @@ Linux needs `webkitgtk-6.0` for `nsh run` (GTK). Without it, `nsh run --target g
 | Moderation | mute / block, muted & blocked lists | ✓ (no content labels yet) |
 | Pinned posts | on profiles | ✓ |
 | Appearance | light / dark / system | ✓ (outside Omarchy, which follows its theme) |
+| Feeds & lists | feed page (like, save, pin), My feeds + suggested, list page, profile Lists tab | ✓ (no starter packs, list editing or feed search) |
 | Home feeds | pinned feeds and lists from the account's saved feeds | ✓ (`[` / `]` switch; no feed picker yet) |
 | Edit profile | name, bio | ✓ (no avatar/banner upload yet) |
 | Preferences | Following feed, thread reply sort, content / post languages | ✓ (account preferences; languages on the device) |
@@ -78,7 +79,7 @@ Linux needs `webkitgtk-6.0` for `nsh run` (GTK). Without it, `nsh run --target g
 | Theme | ALF tokens, light/dark | `theme.json` (shadcn cssVars) with Bluesky colors, follows system dark mode |
 | Icons | SVG components | the same SVGs from `assets/icons/ui`, tinted natively |
 
-Not ported yet: DMs (chat.bsky), feed picker/discovery, list screens/starter packs, content labels, image/video upload in the
+Not ported yet: DMs (chat.bsky), starter packs, list editing, feed search, content labels, image/video upload in the
 composer, video playback, push notifications, i18n (lingui), onboarding/signup.
 
 ## Layout

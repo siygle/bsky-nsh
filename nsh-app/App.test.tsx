@@ -1048,3 +1048,88 @@ test("a moderation list's page shows its members, not posts", async () => {
   await app.waitFor("id:list-page >> text:Spammy Bob");
   expect(called("app.bsky.feed.getListFeed").length).toBe(0);
 });
+
+// ---- feeds ----
+
+test("Feeds: saved feeds and lists, suggested feeds; a feed page likes, saves, pins and unsaves", async () => {
+  const NEW = "at://did:plc:feeds/app.bsky.feed.generator/news";
+  const gen = (uri: string, name: string) => ({ uri, cid: `c-${name}`, did: "did:web:feeds", creator: bob, displayName: name, description: `About ${name}`, likeCount: 5 });
+  let prefs: object[] = savedFeeds([
+    { type: "timeline", value: "following", pinned: true },
+    { type: "feed", value: CATS, pinned: true },
+  ]).preferences;
+  const { app, called } = await signedIn({
+    "app.bsky.actor.getProfile": () => ({ ...me, followersCount: 0, followsCount: 0, postsCount: 0 }),
+    "app.bsky.feed.getAuthorFeed": () => ({ feed: [] }),
+    "app.bsky.actor.getPreferences": () => ({ preferences: prefs }),
+    "app.bsky.actor.putPreferences": (_, b) => {
+      prefs = b.preferences;
+      return {};
+    },
+    "app.bsky.feed.getFeedGenerators": (q) => ({ feeds: q.getAll("feeds").map((u) => gen(u, u === CATS ? "Cats" : "News")) }),
+    "app.bsky.feed.getSuggestedFeeds": () => ({ feeds: [gen(NEW, "News")] }),
+    "app.bsky.feed.getFeedGenerator": (q) => ({ view: gen(q.get("feed")!, "News"), isOnline: true, isValid: true }),
+    "app.bsky.feed.getFeed": () => ({ feed: [postBy(bob, 4, "A news post")] }),
+    "app.bsky.feed.getTimeline": () => ({ feed: [] }),
+    "com.atproto.repo.createRecord": () => ({ uri: `at://${ALICE}/app.bsky.feed.like/l1`, cid: "l1" }),
+    "com.atproto.repo.deleteRecord": () => ({}),
+  });
+  await app.press("label:Profile");
+  await app.press("label:Settings");
+  await app.press("label:Feeds");
+  await app.waitFor("label:Feed Cats");
+  expect(app.shows("text:Pinned")).toBe(true);
+  await app.press("label:Feed News");
+  await app.waitFor("id:feed-page >> text:A news post");
+  expect(app.shows("text:About News")).toBe(true);
+
+  await app.press("label:Like feed");
+  await app.waitFor("label:Unlike feed");
+  expect(called("com.atproto.repo.createRecord")[0].body.record).toMatchObject({ subject: { uri: NEW, cid: "c-News" } });
+
+  await app.press("label:Save feed");
+  await app.waitFor("label:Remove feed");
+  const saved = () => (prefs.find((p: any) => p.$type.endsWith("savedFeedsPrefV2")) as any).items;
+  expect(saved().map((i: any) => [i.value, i.pinned])).toEqual([["following", true], [CATS, true], [NEW, false]]);
+  expect(saved()[2].id).toMatch(/^[2-7a-z]{13}$/);
+
+  await app.press("label:Pin feed");
+  await app.waitFor("label:Unpin feed");
+  expect(saved()[2].pinned).toBe(true);
+  // The other preferences stay as they were.
+  expect(prefs.some((p: any) => p.$type.endsWith("adultContentPref"))).toBe(true);
+
+  await app.press("label:Remove feed");
+  await app.waitFor("label:Save feed");
+  expect(saved().map((i: any) => i.value)).toEqual(["following", CATS]);
+});
+
+test("Home: pinning a feed adds its tab without a restart", async () => {
+  const NEW = "at://did:plc:feeds/app.bsky.feed.generator/news";
+  let prefs: object[] = savedFeeds([{ type: "timeline", value: "following", pinned: true }]).preferences;
+  const { app } = await signedIn({
+    "app.bsky.actor.getProfile": () => ({ ...me, followersCount: 0, followsCount: 0, postsCount: 0 }),
+    "app.bsky.feed.getAuthorFeed": () => ({ feed: [] }),
+    "app.bsky.actor.getPreferences": () => ({ preferences: prefs }),
+    "app.bsky.actor.putPreferences": (_, b) => {
+      prefs = b.preferences;
+      return {};
+    },
+    "app.bsky.feed.getFeedGenerators": (q) => ({ feeds: q.getAll("feeds").map((u) => ({ uri: u, cid: "c", did: "did:web:f", creator: bob, displayName: "News" })) }),
+    "app.bsky.feed.getFeedGenerator": () => ({ view: { uri: NEW, cid: "c", did: "did:web:f", creator: bob, displayName: "News" } }),
+    "app.bsky.feed.getSuggestedFeeds": () => ({ feeds: [{ uri: NEW, cid: "c", did: "did:web:f", creator: bob, displayName: "News" }] }),
+    "app.bsky.feed.getFeed": () => ({ feed: [] }),
+    "app.bsky.feed.getTimeline": () => ({ feed: [] }),
+  });
+  await app.waitFor("id:following-feed");
+  expect(app.shows("label:News")).toBe(false);
+  await app.press("label:Profile");
+  await app.press("label:Settings");
+  await app.press("label:Feeds");
+  await app.press("label:Feed News");
+  await app.press("label:Save feed");
+  await app.press("label:Pin feed");
+  await app.waitFor("label:Unpin feed");
+  await app.press("label:Home");
+  await app.waitFor("label:News");
+});

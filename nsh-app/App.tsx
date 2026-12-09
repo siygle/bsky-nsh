@@ -19,6 +19,7 @@ import { Home } from "./src/screens/Home";
 import { Languages } from "./src/screens/Languages";
 import { loadLanguages } from "./src/languages";
 import { ListPage } from "./src/screens/Lists";
+import { FeedPage, Feeds } from "./src/screens/Feeds";
 import { Login } from "./src/screens/Login";
 import { Notifications } from "./src/screens/Notifications";
 import { FollowingFeedPrefs, MutedWords, ThreadPrefs } from "./src/screens/Preferences";
@@ -78,6 +79,10 @@ function titleOf(t: Tab, r: Route) {
       return "Muted words & tags";
     case "list":
       return "List";
+    case "feed":
+      return "Feed";
+    case "feeds":
+      return "Feeds";
   }
 }
 
@@ -136,6 +141,10 @@ function Page(props: { tab: Tab; route: Route; depth: () => number }) {
           <MutedWords />
         ) : r.name === "list" ? (
           <ListPage uri={r.uri} />
+        ) : r.name === "feed" ? (
+          <FeedPage uri={r.uri} />
+        ) : r.name === "feeds" ? (
+          <Feeds />
         ) : (
           <Settings />
         )}

@@ -2,7 +2,7 @@ import { effect, resource, signal, untracked, View } from "nsh";
 import * as api from "../api";
 import { createPager, PagedList, type Pager } from "../Feed";
 import { FeedPost } from "../Post";
-import { homeFeedPref, loadPreferences, SAVED_FEEDS, tuneTimeline, withoutMutedWords } from "../prefs";
+import { homeFeedPref, loadPreferences, SAVED_FEEDS, savedFeedsChanged, tuneTimeline, withoutMutedWords } from "../prefs";
 import { openThread } from "../state";
 import { TabStrip } from "../ui";
 import type * as T from "../types";
@@ -60,8 +60,8 @@ export function cycleHomeFeed(delta: number) {
 export function Home() {
   // Signed in: the pinned feeds (Following and Discover until they load, or if they don't); signed out: Discover.
   const tabs = resource(
-    () => api.session()?.did ?? "",
-    async (did) => (did ? pinnedTabs().catch(() => [FOLLOWING, DISCOVER]) : [DISCOVER]),
+    () => `${api.session()?.did ?? ""}|${savedFeedsChanged()}`,
+    async (key) => (key.split("|")[0] ? pinnedTabs().catch(() => [FOLLOWING, DISCOVER]) : [DISCOVER]),
   );
   const shown = () => tabs() ?? (api.session() ? [FOLLOWING, DISCOVER] : [DISCOVER]);
   const pagers = new Map<string, Pager<T.FeedViewPost>>();

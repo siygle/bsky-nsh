@@ -104,7 +104,7 @@ One local commit per feature; each adds headless tests (stubbed network) to `App
 | 10 | Images in the composer | yes | pending | `Picker` exists; `oauth.pdsRequest` only sends string bodies, needs a binary body for `uploadBlob` |
 | 11 | Video playback | yes | pending | NSH has `Video`; HLS playlists need checking on each host (GUI test) |
 | 12 | Muted words, content labels / moderation prefs | yes | partly | muted words & tags `fd340f9` (Settings page, hidden from Home feeds, `matchMuteWords` rules, expired words kept stored). Pending: content labels / labelers / adult-content prefs, muted words in threads/search/notifications, expiry & duration UI |
-| 13 | Lists, starter packs, feed discovery (`Feeds`, `ProfileList`, `StarterPack`) | yes | partly | pinned lists on Home `a04f658`. Pending: list screen, lists on profiles, starter packs, feed discovery / save / pin |
+| 13 | Lists, starter packs, feed discovery (`Feeds`, `ProfileList`, `StarterPack`) | yes | partly | pinned lists on Home `a04f658`; list page + profile Lists tab `71c35d0a4`; feed page (like / save / pin), Settings → Feeds (saved feeds and lists, suggested feeds) in the next commit. Pending: starter packs, creating / editing lists, adding people to lists, feed search, reordering saved feeds, list mute/block, own lists on Home picker, lists on profile of others' list membership |
 | 14 | Thread / following-feed preferences, content languages | yes | migrated | `7279e48` (`feedViewPref`, `src/prefs.ts`), `91278ab` (`threadViewPref` sort), `8d209dc` (languages: `Accept-Language` on custom feeds, post `langs`, key `bsky.languages`). The language filter judges only posts that declare one language: RN also guesses undeclared ones with `lande`, a new dependency |
 | 15 | Notification filters (tabs) | partly | pending | the fork's newest tabs (`GroupedNotificationsFeed`) are recent; check before porting |
 | 16 | i18n (lingui) | yes | pending | NSH has `nsh/i18n`; large mechanical work |
@@ -172,3 +172,11 @@ Findings to report upstream to NSH (not app-side, no app change):
   - Verified by OmaBot round 6 at `0af521bc6`: startup with rounding 20, live 20→0 and 0→20 all pass. App
     `console.debug` is not shown on nsh 0.9.0 (not even with `-v`), so the failure lines (no value in the output,
     hyprctl failed or timed out) are `console.warn` and show; only the success line `omarchy: rounding N` stays `debug`.
+
+Notes from migrating 13 (partial, lists and feeds):
+- `src/screens/Lists.tsx` (list page: curated lists show members' posts, moderation lists their members) and
+  `src/screens/Feeds.tsx` (feed page, Settings → Feeds). Saved-feed edits go through `editPreference` (fresh read,
+  replace one `$type`): `setSavedFeed` saves / pins / unpins / removes and bumps `savedFeedsChanged`, so Home's tabs
+  reload. Feed items get a random 13-char id like the official app's TID.
+- Profile tabs now share one pager of posts and lists (`ProfileItem`); the Lists tab shows for every profile.
+- `nsh test App.test.tsx`: 48 tests.
