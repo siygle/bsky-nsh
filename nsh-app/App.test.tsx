@@ -386,3 +386,83 @@ test("finishSignIn refuses a link of another attempt (state) or server (iss)", a
   await expect(finishSignIn(pending, callback({ state: "s-1", iss: "https://evil.test", code: "c" }))).rejects.toMatchObject({ code: "issuer" });
   await expect(finishSignIn(pending, `bluesky-nsh:/callback?state=s-1&iss=${AUTH}&code=c`)).rejects.toMatchObject({ code: "callback" });
 });
+
+// ---- signed in: features on top of the PDS ----
+
+type Handler = (q: URLSearchParams, body: any, r: Req) => unknown;
+
+/** A signed-in app against a PDS answering `handlers` by NSID (anything else: an empty page). */
+async function signedIn(handlers: Record<string, Handler>, opts: { platform?: "linux" | "android" | "ios"; storage?: Record<string, string> } = {}) {
+  const calls: { nsid: string; q: URLSearchParams; body: any }[] = [];
+  const answer = (r: Req) => {
+    const u = new URL(r.url);
+    const nsid = u.pathname.slice("/xrpc/".length);
+    const body = r.body ? JSON.parse(r.body) : undefined;
+    calls.push({ nsid, q: u.searchParams, body });
+    const h = handlers[nsid];
+    return { status: 200, body: h ? h(u.searchParams, body, r) : { feed: [], notifications: [], count: 0 } };
+  };
+  const routes = { ...network, [`GET ${PDS}/xrpc/*`]: answer, [`POST ${PDS}/xrpc/*`]: answer };
+  const app = await open("./App.tsx", {
+    network: routes as never,
+    platform: opts.platform ?? "linux",
+    width: 1100,
+    height: 800,
+    storage: { "bsky.session": await storedSession({ accessToken: "tok", expiresAt: Date.now() + 3600_000 }), ...opts.storage },
+  });
+  const called = (nsid: string) => calls.filter((c) => c.nsid === nsid);
+  return { app, calls, called };
+}
+
+const me = { did: ALICE, handle: "alice.test", displayName: "Alice" };
+const bob = { did: "did:plc:bob", handle: "bob.test", displayName: "Bob" };
+const postBy = (author: typeof me, i: number, text = `Post ${i} by ${author.displayName}`) => ({
+  post: {
+    uri: `at://${author.did}/app.bsky.feed.post/p${i}`,
+    cid: `c${i}`,
+    author,
+    record: { text, createdAt: new Date().toISOString() },
+    indexedAt: new Date().toISOString(),
+    likeCount: 2,
+    repostCount: 1,
+    replyCount: 0,
+    quoteCount: 1,
+  },
+});
+
+test("post menu: copy link and text, translate, open in browser", async () => {
+  const { app } = await signedIn({ "app.bsky.feed.getTimeline": () => ({ feed: [postBy(bob, 1, "Hallo Welt")] }) });
+  await app.waitFor("text:Hallo Welt");
+  const pick = (label: string) => app.onDialog((d) => (d.title === "Post" ? label : null));
+
+  pick("Copy link to post");
+  await app.press("id:following-feed >> label:More options >> nth=0");
+  expect(app.clipboard()).toBe("https://bsky.app/profile/bob.test/post/p1");
+  expect(app.dialogs()[0].buttons).not.toContain("Delete post");
+
+  pick("Copy post text");
+  await app.press("id:following-feed >> label:More options >> nth=0");
+  expect(app.clipboard()).toBe("Hallo Welt");
+
+  pick("Translate");
+  await app.press("id:following-feed >> label:More options >> nth=0");
+  expect(app.openedUrls().at(-1)).toBe("https://translate.google.com/?sl=auto&tl=en&text=Hallo%20Welt");
+
+  pick("Open in browser");
+  await app.press("id:following-feed >> label:More options >> nth=0");
+  expect(app.openedUrls().at(-1)).toBe("https://bsky.app/profile/bob.test/post/p1");
+});
+
+test("post menu: the author deletes their post after confirming", async () => {
+  const { app, called } = await signedIn({ "app.bsky.feed.getTimeline": () => ({ feed: [postBy(me, 7)] }), "com.atproto.repo.deleteRecord": () => ({}) });
+  await app.waitFor("text:Post 7 by Alice");
+  app.onDialog((d) => (d.title === "Post" ? "Delete post" : "Cancel"));
+  await app.press("id:following-feed >> label:More options >> nth=0");
+  expect(called("com.atproto.repo.deleteRecord")).toHaveLength(0);
+
+  app.onDialog((d) => (d.title === "Post" ? "Delete post" : "Delete"));
+  await app.press("id:following-feed >> label:More options >> nth=0");
+  await app.waitUntil(() => called("com.atproto.repo.deleteRecord").length === 1);
+  expect(called("com.atproto.repo.deleteRecord")[0].body).toEqual({ repo: ALICE, collection: "app.bsky.feed.post", rkey: "p7" });
+  await app.waitFor("text:Post deleted");
+});

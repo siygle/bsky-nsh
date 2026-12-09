@@ -1,10 +1,11 @@
 // A post: rich text, embeds and the action row. Used by feeds, threads and notifications.
-import { Image, openUrl, Text, token, View } from "nsh";
+import { Clipboard, Image, locale, openUrl, Text, token, View } from "nsh";
+import { AlertDialog } from "nsh/base";
 import { Haptics } from "nsh/mobile";
 import { isMaterial, isOmarchy, pressCls, ripple } from "./look";
 import * as api from "./api";
 import { Avatar, displayName, Icon, type IconName } from "./ui";
-import { interactionOf, openComposer, openProfile, openThread, push, toggleLike, toggleRepost } from "./state";
+import { interactionOf, openComposer, openProfile, openThread, postedAt, push, showToast, toggleLike, toggleRepost } from "./state";
 import type * as T from "./types";
 
 export function RichText(props: { text: string; facets?: T.Facet[]; class?: string; numberOfLines?: number }) {
@@ -179,6 +180,54 @@ function Action(props: { icon: IconName; label: string; count?: number; color?: 
   );
 }
 
+/** The post's "…" menu, as the official app's: share and copy, translate, and delete for the author. */
+export async function postMenu(p: T.PostView) {
+  const mine = api.session()?.did === p.author.did;
+  const { action } = await AlertDialog.show({
+    title: "Post",
+    presentation: "actionSheet",
+    actions: [
+      { label: "Copy link to post", id: "link" },
+      ...(p.record.text ? [{ label: "Copy post text", id: "text" }, { label: "Translate", id: "translate" }] : []),
+      { label: "Open in browser", id: "browser" },
+      ...(mine ? [{ label: "Delete post", role: "destructive" as const, id: "delete" }] : []),
+      { label: "Cancel", role: "cancel" as const, id: "cancel" },
+    ],
+  });
+  switch (action) {
+    case "link":
+      await Clipboard.writeText(api.webUrl(p));
+      return showToast("Copied to clipboard");
+    case "text":
+      await Clipboard.writeText(p.record.text);
+      return showToast("Copied to clipboard");
+    case "translate": {
+      const to = locale().split("-")[0] || "en";
+      return void openUrl(`https://translate.google.com/?sl=auto&tl=${to}&text=${encodeURIComponent(p.record.text)}`);
+    }
+    case "browser":
+      return void openUrl(api.webUrl(p));
+    case "delete": {
+      const confirm = await AlertDialog.show({
+        title: "Delete this post?",
+        description: "If you remove this post, you won't be able to recover it.",
+        actions: [
+          { label: "Cancel", role: "cancel", id: "cancel" },
+          { label: "Delete", role: "destructive", id: "delete" },
+        ],
+      });
+      if (confirm.action !== "delete") return;
+      try {
+        await api.deleteRecord(p.uri);
+        showToast("Post deleted");
+        postedAt.set(Date.now());
+      } catch (e) {
+        showToast((e as Error).message);
+      }
+    }
+  }
+}
+
 export function PostActions(props: { post: T.PostView }) {
   const i = () => interactionOf(props.post);
   return (
@@ -202,6 +251,7 @@ export function PostActions(props: { post: T.PostView }) {
         }}
       />
       <Action icon="pencil" label="Quote" onPress={() => openComposer({ quote: props.post })} />
+      <Action icon="dots" label="More options" onPress={() => postMenu(props.post)} />
     </View>
   );
 }
