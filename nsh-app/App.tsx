@@ -361,6 +361,13 @@ function bindKeys() {
   );
 }
 
+/** Settings and its pages: the FAB would cover their bottom-right controls (toggles). */
+const SETTINGS_PAGES: Route["name"][] = ["settings", "languages", "feedPrefs", "threadPrefs", "mutedWords"];
+const onSettings = () => {
+  const routes = stacks[tab()].routes();
+  return SETTINGS_PAGES.includes(routes[routes.length - 1].name);
+};
+
 function App() {
   followOmarchy();
   loadAppearance();
@@ -414,7 +421,7 @@ function App() {
         </If>
       </View>
 
-      <If when={!showRail()}>
+      <If when={!showRail() && !onSettings()}>
         <Fab />
       </If>
       <Toast />

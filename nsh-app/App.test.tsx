@@ -963,3 +963,18 @@ test("language names fall back to a name table where Intl.DisplayNames is missin
     if (saved) Object.defineProperty(Intl, "DisplayNames", saved);
   }
 });
+
+test("narrow windows: no New post FAB over Settings and its pages", async () => {
+  const app = await open("./App.tsx", { network: {}, platform: "linux", width: 500, height: 800 });
+  await app.waitFor("label:New post");
+  await app.press("label:Profile");
+  await app.press("label:Settings");
+  await app.waitFor("text:Languages");
+  await app.waitUntil(() => !app.shows("label:New post"));
+  await app.press("label:Languages");
+  await app.waitFor("id:languages");
+  expect(app.shows("label:New post")).toBe(false);
+  await app.back();
+  await app.back();
+  await app.waitFor("label:New post");
+});

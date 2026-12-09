@@ -248,7 +248,9 @@ export function ToggleRow(props: { label: string; detail?: string; checked: bool
             ? "h-4 w-4 rounded-full bg-muted-foreground checked:h-6 checked:w-6 checked:translate-x-5 checked:bg-primary-foreground"
             : isOmarchy()
               ? "h-3.5 w-3.5 rounded-(--radius) bg-muted-foreground checked:translate-x-4 checked:bg-primary-foreground"
-              : "h-[27px] w-[27px] rounded-full bg-background checked:translate-x-5"
+              // The iOS-style white thumb disappears on the light grey track in light mode and is shadowed in
+              // dark: muted-foreground reads on the track in both (contrast 3.9:1 light, 5.3:1 dark).
+              : "h-[27px] w-[27px] rounded-full bg-muted-foreground checked:translate-x-5 checked:bg-primary-foreground"
         }
       />
     </View>
