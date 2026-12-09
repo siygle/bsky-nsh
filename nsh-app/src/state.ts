@@ -1,0 +1,146 @@
+// App-wide state: tabs, navigation stacks, optimistic post interactions, the composer.
+import { signal } from "nsh";
+import { createNavStack, type NavStackState } from "nsh/base";
+import * as api from "./api";
+import type * as T from "./types";
+
+export type Route =
+  | { name: "root" }
+  | { name: "profile"; actor: string }
+  | { name: "thread"; uri: string }
+  | { name: "search"; q: string }
+  | { name: "settings" };
+
+export type Tab = "home" | "search" | "notifications" | "profile";
+export const TABS: Tab[] = ["home", "search", "notifications", "profile"];
+
+export const tab = signal<Tab>("home");
+export const stacks: Record<Tab, NavStackState<Route>> = {
+  home: createNavStack<Route>([{ name: "root" }]),
+  search: createNavStack<Route>([{ name: "root" }]),
+  notifications: createNavStack<Route>([{ name: "root" }]),
+  profile: createNavStack<Route>([{ name: "root" }]),
+};
+
+export const nav = () => stacks[tab()];
+export const push = (r: Route) => nav().push(r);
+export const pop = () => nav().pop();
+export const openProfile = (actor: string) => push({ name: "profile", actor });
+export const openThread = (uri: string) => push({ name: "thread", uri });
+
+/** Switching to the tab already shown goes back to its first page, as the official app does. */
+export function selectTab(t: Tab) {
+  if (tab() === t) stacks[t].popToRoot();
+  else tab.set(t);
+}
+
+export const unread = signal(0);
+export async function pollUnread() {
+  if (!api.session()) return unread.set(0);
+  try {
+    unread.set((await api.getUnreadCount()).count);
+  } catch {
+    // offline: keep the last count
+  }
+}
+
+// ---- optimistic interactions, by post uri (list rows are recycled, so state lives here) ----
+
+export interface Interaction {
+  like?: string;
+  repost?: string;
+  likeCount: number;
+  repostCount: number;
+}
+export const interactions = signal<Record<string, Interaction>>({});
+
+export function interactionOf(p: T.PostView): Interaction {
+  return (
+    interactions()[p.uri] ?? {
+      like: p.viewer?.like,
+      repost: p.viewer?.repost,
+      likeCount: p.likeCount ?? 0,
+      repostCount: p.repostCount ?? 0,
+    }
+  );
+}
+
+function setInteraction(uri: string, next: Interaction) {
+  interactions.update((m) => ({ ...m, [uri]: next }));
+}
+
+export const toast = signal<string | null>(null);
+let toastTimer = 0;
+export function showToast(message: string) {
+  toast.set(message);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.set(null), 2600);
+}
+
+function needsAuth() {
+  if (api.session()) return false;
+  showToast("Sign in to interact with posts");
+  return true;
+}
+
+export async function toggleLike(p: T.PostView) {
+  if (needsAuth()) return;
+  const cur = interactionOf(p);
+  if (cur.like) {
+    setInteraction(p.uri, { ...cur, like: undefined, likeCount: cur.likeCount - 1 });
+    try {
+      await api.deleteRecord(cur.like);
+    } catch (e) {
+      setInteraction(p.uri, cur);
+      showToast(String((e as Error).message));
+    }
+  } else {
+    setInteraction(p.uri, { ...cur, like: "pending", likeCount: cur.likeCount + 1 });
+    try {
+      const { uri } = await api.like(p);
+      setInteraction(p.uri, { ...interactionOf(p), like: uri });
+    } catch (e) {
+      setInteraction(p.uri, cur);
+      showToast(String((e as Error).message));
+    }
+  }
+}
+
+export async function toggleRepost(p: T.PostView) {
+  if (needsAuth()) return;
+  const cur = interactionOf(p);
+  if (cur.repost) {
+    setInteraction(p.uri, { ...cur, repost: undefined, repostCount: cur.repostCount - 1 });
+    try {
+      await api.deleteRecord(cur.repost);
+    } catch (e) {
+      setInteraction(p.uri, cur);
+      showToast(String((e as Error).message));
+    }
+  } else {
+    setInteraction(p.uri, { ...cur, repost: "pending", repostCount: cur.repostCount + 1 });
+    try {
+      const { uri } = await api.repost(p);
+      setInteraction(p.uri, { ...interactionOf(p), repost: uri });
+      showToast("Reposted");
+    } catch (e) {
+      setInteraction(p.uri, cur);
+      showToast(String((e as Error).message));
+    }
+  }
+}
+
+// ---- composer ----
+
+export interface ComposerState {
+  replyTo?: T.PostView;
+  quote?: T.PostView;
+}
+export const composer = signal<ComposerState | null>(null);
+export function openComposer(state: ComposerState = {}) {
+  if (needsAuth()) return;
+  composer.set(state);
+}
+
+/** Bumped after the user posts, so feeds refresh. */
+export const postedAt = signal(0);

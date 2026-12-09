@@ -1,0 +1,57 @@
+import { appInfo, openUrl, platform, Text, View } from "nsh";
+import { AlertDialog } from "nsh/base";
+import * as api from "../api";
+import { pollUnread, stacks, tab } from "../state";
+import { Avatar } from "../ui";
+
+function Row(props: { label: string; detail?: string; destructive?: boolean; onPress: () => void }) {
+  return (
+    <View role="button" accessibilityLabel={props.label} onPress={props.onPress} class="flex-row items-center border-b border-border px-4 py-4 active:bg-muted">
+      <Text classList={{ "text-destructive": !!props.destructive, "text-foreground": !props.destructive }} class="flex-1 text-base">
+        {props.label}
+      </Text>
+      <If when={props.detail}>
+        <Text class="text-sm text-muted-foreground">{props.detail}</Text>
+      </If>
+    </View>
+  );
+}
+
+export function Settings() {
+  const signOut = async () => {
+    const { action } = await AlertDialog.show({
+      title: "Sign out?",
+      actions: [
+        { label: "Cancel", role: "cancel", id: "cancel" },
+        { label: "Sign out", role: "destructive", id: "out" },
+      ],
+    });
+    if (action !== "out") return;
+    await api.logout();
+    pollUnread();
+    for (const s of Object.values(stacks)) s.setRoutes([{ name: "root" }]);
+    tab.set("home");
+  };
+  return (
+    <View class="flex-1 bg-background">
+      <If when={api.session()}>
+        {(s) => (
+          <View class="flex-row items-center gap-3 border-b border-border p-4">
+            <Avatar size={48} />
+            <View>
+              <Text class="text-base font-bold text-foreground">@{s().handle}</Text>
+              <Text class="text-sm text-muted-foreground">{s().service.replace("https://", "")}</Text>
+            </View>
+          </View>
+        )}
+      </If>
+      <Row label="Privacy policy" onPress={() => openUrl("https://bsky.social/about/support/privacy-policy")} />
+      <Row label="Terms of service" onPress={() => openUrl("https://bsky.social/about/support/tos")} />
+      <Row label="Source code" detail="bluesky-social/social-app" onPress={() => openUrl("https://github.com/bluesky-social/social-app")} />
+      <Row label="About" detail={`v${appInfo().version} · NSH on ${platform.os}`} onPress={() => {}} />
+      <If when={api.session()}>
+        <Row label="Sign out" destructive onPress={signOut} />
+      </If>
+    </View>
+  );
+}

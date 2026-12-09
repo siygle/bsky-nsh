@@ -1,0 +1,66 @@
+import { resource, Scroll, View } from "nsh";
+import * as api from "../api";
+import { FeedPost, HighlightedPost } from "../Post";
+import { postedAt } from "../state";
+import { ErrorText, Spinner } from "../ui";
+import type * as T from "../types";
+
+type ThreadPost = Extract<T.ThreadNode, { post: T.PostView }>;
+const isPost = (n?: T.ThreadNode): n is ThreadPost => !!n && "post" in n;
+
+function ancestors(node: ThreadPost): ThreadPost[] {
+  const out: ThreadPost[] = [];
+  let at = node.parent;
+  while (isPost(at)) {
+    out.unshift(at);
+    at = at.parent;
+  }
+  return out;
+}
+
+/** Replies, flattened depth-first with indentation, as the official app's tree view. */
+function flatten(nodes: T.ThreadNode[] | undefined, depth: number, out: { node: ThreadPost; depth: number }[]) {
+  for (const n of nodes ?? []) {
+    if (!isPost(n)) continue;
+    out.push({ node: n, depth });
+    flatten(n.replies, depth + 1, out);
+  }
+  return out;
+}
+
+export function Thread(props: { uri: string }) {
+  const data = resource(
+    () => `${props.uri}|${postedAt()}`,
+    (key) => api.getPostThread(key.split("|")[0]),
+  );
+  const root = () => data()?.thread;
+  return (
+    <Scroll class="flex-1 bg-background" testID="thread">
+      <If when={data.error()}>{() => <ErrorText error={data.error()} onRetry={() => data.refetch()} />}</If>
+      <If when={!root() && data.loading()}>
+        <Spinner />
+      </If>
+      <If when={root() && !isPost(root())}>
+        <ErrorText error={String(root()?.$type).endsWith("blockedPost") ? "This post is blocked." : "Post not found."} />
+      </If>
+      <If when={isPost(root()) ? (root() as ThreadPost) : undefined}>
+        {(t) => (
+          <View>
+            <Each of={ancestors(t())} key={(n) => n.post.uri}>
+              {(n) => <FeedPost item={{ post: n().post }} />}
+            </Each>
+            <HighlightedPost post={t().post} />
+            <Each of={flatten(t().replies, 0, [])} key={(r) => r.node.post.uri}>
+              {(r) => (
+                <View style={{ paddingLeft: Math.min(r().depth, 4) * 14 }}>
+                  <FeedPost item={{ post: r().node.post }} />
+                </View>
+              )}
+            </Each>
+            <View class="h-32" />
+          </View>
+        )}
+      </If>
+    </Scroll>
+  );
+}

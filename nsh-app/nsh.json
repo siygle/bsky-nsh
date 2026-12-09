@@ -1,0 +1,22 @@
+{
+  "name": "Bluesky NSH",
+  "id": "xyz.blueskyweb.nsh",
+  "version": "0.1.0",
+  "build": 1,
+  "nsh": ">=0.9",
+  "theme": "theme.json",
+  "schemes": [
+    "bluesky-nsh"
+  ],
+  "window": {
+    "title": "Bluesky",
+    "defaultSize": {
+      "width": 1100,
+      "height": 800
+    }
+  },
+  "statusBar": {
+    "foreground": "auto"
+  },
+  "icon": "assets/logo.png"
+}
