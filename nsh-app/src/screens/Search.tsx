@@ -11,7 +11,7 @@ import type * as T from "../types";
 type Kind = "posts" | "people";
 type Row = { kind: "post"; post: T.PostView } | { kind: "actor"; actor: T.ProfileView };
 
-function ActorRow(props: { actor: T.ProfileView }) {
+export function ActorRow(props: { actor: T.ProfileView }) {
   const a = () => props.actor;
   return (
     <View onPress={() => openProfile(a().did)} android={ripple()} class={`flex-row gap-3 border-b border-border px-4 py-3 ${pressCls()}`}>

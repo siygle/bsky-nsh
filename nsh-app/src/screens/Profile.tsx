@@ -76,10 +76,10 @@ function ProfileHeader(props: { profile: T.ProfileDetailed; tab: () => ProfileTa
           </Text>
         </View>
         <View class="mt-2 flex-row gap-3">
-          <Text class="text-sm text-muted-foreground">
+          <Text class="text-sm text-muted-foreground active:opacity-60" onPress={() => push({ name: "people", kind: "followers", subject: p().did })}>
             <Text class="font-bold text-foreground">{api.compact(p().followersCount) || "0"}</Text> followers
           </Text>
-          <Text class="text-sm text-muted-foreground">
+          <Text class="text-sm text-muted-foreground active:opacity-60" onPress={() => push({ name: "people", kind: "follows", subject: p().did })}>
             <Text class="font-bold text-foreground">{api.compact(p().followsCount) || "0"}</Text> following
           </Text>
           <Text class="text-sm text-muted-foreground">

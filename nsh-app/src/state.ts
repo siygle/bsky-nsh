@@ -9,7 +9,11 @@ export type Route =
   | { name: "profile"; actor: string }
   | { name: "thread"; uri: string }
   | { name: "search"; q: string }
-  | { name: "settings" };
+  | { name: "settings" }
+  | { name: "people"; kind: PeopleKind; subject: string };
+
+/** Lists of accounts: an account's followers and follows. */
+export type PeopleKind = "followers" | "follows";
 
 export type Tab = "home" | "search" | "notifications" | "profile";
 export const TABS: Tab[] = ["home", "search", "notifications", "profile"];

@@ -484,3 +484,23 @@ test("a profile shows its pinned post first, and the post again in its place", a
   await app.waitUntil(() => called("app.bsky.feed.getAuthorFeed").some((c) => c.q.get("filter") === "posts_with_replies"));
   expect(called("app.bsky.feed.getAuthorFeed").at(-1)!.q.get("includePins")).toBeNull();
 });
+
+test("a profile's follower and following counts open the lists", async () => {
+  const { app, called } = await signedIn({
+    "app.bsky.actor.getProfile": () => ({ ...bob, followersCount: 1, followsCount: 1, postsCount: 0 }),
+    "app.bsky.feed.getTimeline": () => ({ feed: [postBy(bob, 3)] }),
+    "app.bsky.graph.getFollowers": () => ({ followers: [{ did: "did:plc:carol", handle: "carol.test", displayName: "Carol" }] }),
+    "app.bsky.graph.getFollows": () => ({ follows: [{ did: "did:plc:dave", handle: "dave.test", displayName: "Dave" }] }),
+  });
+  await app.waitFor("text:Post 3 by Bob");
+  await app.press("id:following-feed >> text:Bob >> nth=0");
+  await app.press("text:1 followers");
+  await app.waitFor("id:people-followers >> text:Carol");
+  expect(called("app.bsky.graph.getFollowers")[0].q.get("actor")).toBe(bob.did);
+  await app.back();
+  await app.press("text:1 following");
+  await app.waitFor("id:people-follows >> text:Dave");
+  // An account in the list opens its profile.
+  await app.press("id:people-follows >> text:Dave");
+  await app.waitUntil(() => called("app.bsky.actor.getProfile").some((c) => c.q.get("actor") === "did:plc:dave"));
+});
