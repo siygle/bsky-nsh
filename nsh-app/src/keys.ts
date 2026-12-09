@@ -35,7 +35,7 @@ export const SHORTCUTS: [string, string][] = [
   ["n", "New post"],
   ["/", "Search"],
   ["1 – 4", "Switch tab"],
-  ["[ / ]", "Following / Discover"],
+  ["[ / ]", "Previous / next feed"],
   [".", "Refresh"],
   ["Esc", "Back"],
   ["?", "These shortcuts"],

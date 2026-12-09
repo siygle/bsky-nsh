@@ -13,7 +13,7 @@ import { PageActive } from "./src/Feed";
 import { activeTarget, helpOpen, SHORTCUTS } from "./src/keys";
 import { isDesktop, isMaterial, isOmarchy, look, ripple } from "./src/look";
 import { followOmarchy } from "./src/omarchy";
-import { homeFeed } from "./src/screens/Home";
+import { cycleHomeFeed } from "./src/screens/Home";
 import { Home } from "./src/screens/Home";
 import { Login } from "./src/screens/Login";
 import { Notifications } from "./src/screens/Notifications";
@@ -330,8 +330,8 @@ function bindKeys() {
       "2": on(() => selectTab("search")),
       "3": on(() => selectTab("notifications")),
       "4": on(() => selectTab("profile")),
-      "[": on(() => homeFeed.set("following")),
-      "]": on(() => homeFeed.set("discover")),
+      "[": on(() => cycleHomeFeed(-1)),
+      "]": on(() => cycleHomeFeed(1)),
     },
     { when: "notEditing" },
   );

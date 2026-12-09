@@ -118,3 +118,23 @@ export interface BookmarkView {
   createdAt?: string;
   item: PostView | { $type: "app.bsky.feed.defs#notFoundPost" | "app.bsky.feed.defs#blockedPost"; uri: string };
 }
+
+/** One of the account's preferences (`app.bsky.actor.getPreferences`): kept whole when written back. */
+export type Preference = { $type: string; [k: string]: unknown };
+
+export interface SavedFeed {
+  id: string;
+  type: "feed" | "list" | "timeline" | string;
+  value: string;
+  pinned: boolean;
+}
+
+export interface GeneratorView {
+  uri: string;
+  cid: string;
+  did: string;
+  creator: ProfileView;
+  displayName: string;
+  description?: string;
+  avatar?: string;
+}

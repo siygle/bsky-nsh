@@ -400,7 +400,10 @@ async function signedIn(handlers: Record<string, Handler>, opts: { platform?: "l
     const body = r.body ? JSON.parse(r.body) : undefined;
     calls.push({ nsid, q: u.searchParams, body });
     const h = handlers[nsid];
-    return { status: 200, body: h ? h(u.searchParams, body, r) : { feed: [], notifications: [], count: 0 } };
+    const out = h ? h(u.searchParams, body, r) : { feed: [], notifications: [], count: 0 };
+    // A handler fails a call with `{ status, error }`.
+    const failed = out && typeof out === "object" && "status" in out ? (out as { status: number }) : null;
+    return { status: failed?.status ?? 200, body: out };
   };
   const routes = { ...network, [`GET ${PDS}/xrpc/*`]: answer, [`POST ${PDS}/xrpc/*`]: answer };
   const app = await open("./App.tsx", {
@@ -625,4 +628,55 @@ test("Appearance: dark, light or the system's, kept across launches", async () =
   await app.press("label:Appearance");
   await app.waitUntil(() => bg() === light);
   expect(app.storage()["bsky.appearance"]).toBe("system");
+});
+
+// ---- Home: the account's pinned feeds ----
+
+const savedFeeds = (items: { type: string; value: string; pinned: boolean }[]) => ({
+  preferences: [
+    { $type: "app.bsky.actor.defs#adultContentPref", enabled: false },
+    { $type: "app.bsky.actor.defs#savedFeedsPrefV2", items: items.map((i, n) => ({ id: `id${n}`, ...i })) },
+  ],
+});
+const CATS = "at://did:plc:feeds/app.bsky.feed.generator/cats";
+const ART = "at://did:plc:feeds/app.bsky.feed.generator/art";
+
+test("Home shows the pinned feeds in the account's order, each loading its own feed", async () => {
+  const { app, called } = await signedIn({
+    "app.bsky.actor.getPreferences": () =>
+      savedFeeds([
+        { type: "feed", value: CATS, pinned: true },
+        { type: "timeline", value: "following", pinned: true },
+        { type: "feed", value: ART, pinned: false },
+        { type: "list", value: "at://did:plc:feeds/app.bsky.graph.list/l1", pinned: true },
+      ]),
+    "app.bsky.feed.getFeedGenerators": (q) => ({
+      feeds: q.getAll("feeds").map((uri) => ({ uri, cid: "c", did: "did:web:feeds", creator: bob, displayName: uri === CATS ? "Cats" : "Art" })),
+    }),
+    "app.bsky.feed.getFeed": (q) => ({ feed: q.get("feed") === CATS ? [postBy(bob, 1, "A cat")] : [] }),
+    "app.bsky.feed.getTimeline": () => ({ feed: [postBy(bob, 2, "From people I follow")] }),
+  });
+  await app.waitFor("label:Cats");
+  expect(called("app.bsky.feed.getFeedGenerators")[0].q.getAll("feeds")).toEqual([CATS]);
+  // Only pinned feeds and the timeline, in order; lists wait for list support.
+  const tabs = app.accessibility()!;
+  const labels: string[] = [];
+  const walk = (n: typeof tabs) => {
+    if (n.role === "tab" && ["Cats", "Following", "Art", "Discover"].includes(n.label ?? "")) labels.push(n.label!);
+    n.children.forEach(walk);
+  };
+  walk(tabs);
+  expect(labels).toEqual(["Cats", "Following"]);
+  await app.waitFor(`id:feed-${CATS} >> text:A cat`);
+  await app.press("label:Following");
+  await app.waitFor("id:following-feed >> text:From people I follow");
+});
+
+test("Home falls back to Following and Discover when preferences don't load", async () => {
+  const { app } = await signedIn({
+    "app.bsky.actor.getPreferences": () => ({ status: 502, error: "UpstreamFailure" }),
+    "app.bsky.feed.getTimeline": () => ({ feed: [postBy(bob, 2, "Timeline post")] }),
+  });
+  await app.waitFor("id:following-feed >> text:Timeline post");
+  expect(app.shows("label:Discover")).toBe(true);
 });

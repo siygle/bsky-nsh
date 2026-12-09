@@ -1,50 +1,109 @@
-import { signal, View } from "nsh";
+import { effect, resource, signal, untracked, View } from "nsh";
 import * as api from "../api";
-import { createPager, PagedList } from "../Feed";
+import { createPager, PagedList, type Pager } from "../Feed";
 import { FeedPost } from "../Post";
 import { openThread } from "../state";
 import { TabStrip } from "../ui";
 import type * as T from "../types";
 
-type FeedTab = "following" | "discover";
-const LABELS: Record<FeedTab, string> = { following: "Following", discover: "Discover" };
-const keyOf = (i: T.FeedViewPost) => i.post.uri + (i.reason?.by?.did ?? "");
-
-function feedPager(which: FeedTab) {
-  return createPager<T.FeedViewPost>(async (cursor) => {
-    const page = which === "following" ? await api.getTimeline(cursor) : await api.getFeed(api.DISCOVER_FEED, cursor);
-    return { items: page.feed, cursor: page.cursor };
-  }, keyOf);
+/** A feed on Home: the Following timeline or a feed generator. */
+export interface HomeTab {
+  id: string;
+  label: string;
+  /** A feed generator's at-uri; none for the timeline. */
+  feed?: string;
 }
 
-export const homeFeed = signal<FeedTab>("discover");
+const FOLLOWING: HomeTab = { id: "following", label: "Following" };
+const DISCOVER: HomeTab = { id: "discover", label: "Discover", feed: api.DISCOVER_FEED };
+const keyOf = (i: T.FeedViewPost) => i.post.uri + (i.reason?.by?.did ?? "");
+
+/** The account's pinned feeds, in its order (`savedFeedsPrefV2`), as the official app's Home tabs.
+ *  Lists (`type: "list"`) wait for list support; unknown feeds are dropped. */
+export async function pinnedTabs(): Promise<HomeTab[]> {
+  const { preferences } = await api.getPreferences();
+  const pref = preferences.find((p) => p.$type === "app.bsky.actor.defs#savedFeedsPrefV2") as { items?: T.SavedFeed[] } | undefined;
+  const pinned = (pref?.items ?? []).filter((i) => i.pinned && (i.type === "timeline" || i.type === "feed"));
+  if (!pinned.length) return [FOLLOWING, DISCOVER];
+  const uris = pinned.filter((i) => i.type === "feed").map((i) => i.value);
+  const names = new Map<string, string>();
+  if (uris.length) for (const g of (await api.getFeedGenerators(uris)).feeds) names.set(g.uri, g.displayName);
+  const tabs: HomeTab[] = [];
+  for (const i of pinned) {
+    if (i.type === "timeline") tabs.push(FOLLOWING);
+    else if (names.has(i.value)) tabs.push({ id: i.value, label: names.get(i.value)!, feed: i.value });
+  }
+  return tabs.length ? tabs : [FOLLOWING, DISCOVER];
+}
+
+export const homeFeed = signal<string>("discover");
+export const homeTabs = signal<HomeTab[]>([DISCOVER]);
+/** The user picked a feed: loading the pinned feeds doesn't move them off it. */
+let chosen = false;
+
+/** `[` / `]`: the previous / next Home feed. */
+export function cycleHomeFeed(delta: number) {
+  chosen = true;
+  const tabs = homeTabs();
+  const at = Math.max(0, tabs.findIndex((t) => t.id === homeFeed()));
+  homeFeed.set(tabs[(at + delta + tabs.length) % tabs.length].id);
+}
 
 export function Home() {
-  homeFeed.set(api.session() ? "following" : "discover");
-  // One pager per feed, kept, so switching back keeps the scroll and the items.
-  const pagers = { following: feedPager("following"), discover: feedPager("discover") };
-  const tabs = (): FeedTab[] => (api.session() ? ["following", "discover"] : ["discover"]);
-
-  const feed = (which: FeedTab) => (
-    <View class="flex-1" style={{ display: homeFeed() === which ? "flex" : "none" }}>
-      <PagedList
-        pager={pagers[which]}
-        testID={`${which}-feed`}
-        keyOf={keyOf}
-        visible={() => homeFeed() === which}
-        onOpen={(i) => openThread(i.post.uri)}
-        postOf={(i) => i.post}
-      >
-        {(item) => <FeedPost item={item()} />}
-      </PagedList>
-    </View>
+  // Signed in: the pinned feeds (Following and Discover until they load, or if they don't); signed out: Discover.
+  const tabs = resource(
+    () => api.session()?.did ?? "",
+    async (did) => (did ? pinnedTabs().catch(() => [FOLLOWING, DISCOVER]) : [DISCOVER]),
   );
+  const shown = () => tabs() ?? (api.session() ? [FOLLOWING, DISCOVER] : [DISCOVER]);
+  const pagers = new Map<string, Pager<T.FeedViewPost>>();
+  const pagerOf = (t: HomeTab) => {
+    let p = pagers.get(t.id);
+    if (!p) {
+      p = createPager<T.FeedViewPost>(async (cursor) => {
+        const page = t.feed ? await api.getFeed(t.feed, cursor) : await api.getTimeline(cursor);
+        return { items: page.feed, cursor: page.cursor };
+      }, keyOf);
+      pagers.set(t.id, p);
+    }
+    return p;
+  };
+  // The first feed shows, as the official app's, until the user picks one.
+  chosen = false;
+  effect(() => {
+    const list = shown();
+    homeTabs.set(list);
+    if (!chosen || !list.some((t) => t.id === untracked(homeFeed))) homeFeed.set(list[0].id);
+  });
+  const current = () => {
+    const list = shown();
+    const id = homeFeed();
+    return list.some((t) => t.id === id) ? id : list[0].id;
+  };
 
   return (
     <View class="flex-1 bg-background">
-      <TabStrip tabs={tabs()} value={homeFeed()} label={(t) => LABELS[t]} onChange={(t) => homeFeed.set(t)} />
-      <If when={api.session()}>{feed("following")}</If>
-      {feed("discover")}
+      <TabStrip tabs={shown().map((t) => t.id)} value={current()} label={(id) => shown().find((t) => t.id === id)?.label ?? id} onChange={(id) => {
+          chosen = true;
+          homeFeed.set(id);
+        }} />
+      <Each of={shown()} key={(t) => t.id}>
+        {(t) => (
+          // One pager per feed, kept, so switching back keeps the scroll and the items.
+          <View class="flex-1" style={{ display: current() === t().id ? "flex" : "none" }}>
+            <PagedList
+              pager={pagerOf(t())}
+              testID={t().feed ? (t().id === DISCOVER.id ? "discover-feed" : `feed-${t().feed}`) : "following-feed"}
+              keyOf={keyOf}
+              visible={() => current() === t().id}
+              onOpen={(i) => openThread(i.post.uri)}
+              postOf={(i) => i.post}
+            >
+              {(item) => <FeedPost item={item()} />}
+            </PagedList>
+          </View>
+        )}
+      </Each>
     </View>
   );
 }
