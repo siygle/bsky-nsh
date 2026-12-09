@@ -104,7 +104,7 @@ const colorsPath = () => `${stateDir()}/theme/colors.toml`;
 async function rounding(): Promise<number> {
   for (const args of [["-j", "getoption", "decoration:rounding"], ["-i", "0", "-j", "getoption", "decoration:rounding"]]) {
     try {
-      const r = await process.run("hyprctl", args, { timeoutMs: 2000, cwd: process.dataDir ?? undefined });
+      const r = await process.run("hyprctl", args, { timeoutMs: 2000 });
       if (r.code === 0) return JSON.parse(r.stdout).int ?? 0;
     } catch {
       // not Hyprland, or not granted
@@ -116,7 +116,7 @@ async function rounding(): Promise<number> {
 async function desktopFont(): Promise<string | undefined> {
   // fontconfig's monospace is the font `omarchy font set` sets "everywhere".
   try {
-    const r = await process.run("fc-match", ["monospace", "-f", "%{family}"], { timeoutMs: 2000, cwd: process.dataDir ?? undefined });
+    const r = await process.run("fc-match", ["monospace", "-f", "%{family}"], { timeoutMs: 2000 });
     return r.stdout.split(",")[0].trim() || undefined;
   } catch {
     return undefined;
@@ -151,9 +151,9 @@ export async function followOmarchy() {
   }
   look.set("omarchy");
 
-  // Children run in a directory the app may write; a host without a data directory (tests) gets no live updates.
-  const cwd = process.dataDir;
-  if (!cwd) return;
+  // No `cwd` for these children: they only read (inotify on Omarchy's state, a socket read), and the app's data
+  // directory (`process.dataDir`) may not exist yet at launch, which fails the spawn with
+  // "cwd must be an existing directory". Without `cwd` the child runs in the app's default directory.
 
   let timer = 0;
   const again = () => {
@@ -166,7 +166,7 @@ export async function followOmarchy() {
   // `omarchy font set` rewrites fontconfig's fonts.conf.
   try {
     const dirs = [stateDir(), `${home()}/.config/fontconfig`];
-    const watch = process.spawn("inotifywait", ["-m", "-q", "-e", "moved_to,close_write,create", "--format", "%f", ...dirs], { lines: true, cwd });
+    const watch = process.spawn("inotifywait", ["-m", "-q", "-e", "moved_to,close_write,create", "--format", "%f", ...dirs], { lines: true });
     watch.on("stdout", (name) => {
       if (name === "theme" || name === "theme.name" || name === "fonts.conf") again();
     });
@@ -180,7 +180,7 @@ export async function followOmarchy() {
   const runtime = env().XDG_RUNTIME_DIR;
   if (sig && runtime) {
     try {
-      const events = process.spawn("socat", ["-U", "-", `UNIX-CONNECT:${runtime}/hypr/${sig}/.socket2.sock`], { lines: true, cwd });
+      const events = process.spawn("socat", ["-U", "-", `UNIX-CONNECT:${runtime}/hypr/${sig}/.socket2.sock`], { lines: true });
       events.on("stdout", (line) => {
         if (line.startsWith("configreloaded")) again();
       });

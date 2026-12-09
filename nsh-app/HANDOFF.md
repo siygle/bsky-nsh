@@ -150,9 +150,11 @@ Findings to report upstream to NSH (not app-side, no app change):
   `token("foreground")`; nothing in the app defers them. Probably the host's repaint. Unconfirmed.
 - (c) A narrow window first lays out the wide sidebar: layout follows the reactive `windowSize()` (wide ≥ 800;
   nsh.json `defaultSize` 1100×800). Likely the host reports the default size before the real one.
-- (d) Omarchy live theme/rounding updates off when `process.dataDir` is null: app-side. `src/omarchy.ts` returns
-  before starting the inotifywait / socat watchers when there is no data directory. The watchers only read, so the
-  early return could go, but NSH's docs say a child's default `cwd` is the data directory: unverified whether
-  `spawn` works on a host without one. Not changed; check on the GPUI host first.
+- (d) Omarchy live theme/rounding updates failed: app-side, fixed. On GPUI `process.dataDir` is not null
+  (`~/.local/share/<appid>`), but the app passed it as `cwd` to the read-only children (hyprctl, fc-match, the
+  inotifywait and socat watchers) before that directory exists, so they failed with "cwd must be an existing
+  directory". Now no `cwd` is passed to any of them (OmaBot round 3: `run`/`spawn` without `cwd` work), and the
+  early return when `process.dataDir` is null is gone. No headless test: the test host isn't an Omarchy desktop, so
+  `followOmarchy` stops at `detect()`. GUI check: the log no longer shows the cwd error.
 - (e) `.SystemUIFont` warning: the string `failed to load font … : .SystemUIFont` is in `nsh-gpui-host`
   (`gpui::text_system`); not in the app or theme.json. GPUI host.
