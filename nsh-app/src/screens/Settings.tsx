@@ -68,6 +68,7 @@ export function Settings() {
         <Row label="Saved posts" onPress={() => push({ name: "saved" })} />
         <Row label="Following feed preferences" onPress={() => push({ name: "feedPrefs" })} />
         <Row label="Thread preferences" onPress={() => push({ name: "threadPrefs" })} />
+        <Row label="Muted words & tags" onPress={() => push({ name: "mutedWords" })} />
         <Row label="Muted accounts" onPress={() => push({ name: "people", kind: "mutes", subject: "" })} />
         <Row label="Blocked accounts" onPress={() => push({ name: "people", kind: "blocks", subject: "" })} />
       </If>

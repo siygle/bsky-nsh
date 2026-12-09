@@ -16,7 +16,8 @@ export type Route =
   | { name: "editProfile"; displayName: string; description: string }
   | { name: "feedPrefs" }
   | { name: "threadPrefs" }
-  | { name: "languages" };
+  | { name: "languages" }
+  | { name: "mutedWords" };
 
 /** Lists of accounts: an account's followers and follows; who liked or reposted a post; the user's mutes and blocks. */
 export type PeopleKind = "followers" | "follows" | "likes" | "reposts" | "mutes" | "blocks";

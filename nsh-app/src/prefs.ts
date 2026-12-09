@@ -7,6 +7,7 @@ import type * as T from "./types";
 export const FEED_VIEW = "app.bsky.actor.defs#feedViewPref";
 export const THREAD_VIEW = "app.bsky.actor.defs#threadViewPref";
 export const SAVED_FEEDS = "app.bsky.actor.defs#savedFeedsPrefV2";
+export const MUTED_WORDS = "app.bsky.actor.defs#mutedWordsPref";
 
 /** The preferences as last read or written, for the signed-in account; null before they load. */
 export const preferences = signal<T.Preference[] | null>(null);
@@ -110,4 +111,58 @@ export function sortReplies<N extends { post: T.PostView }>(replies: N[], sort: 
     default:
       return replies;
   }
+}
+
+// ---- muted words ----
+
+export interface MutedWord {
+  id?: string;
+  value: string;
+  targets: ("content" | "tag")[];
+  actorTarget?: "all" | "exclude-following";
+  expiresAt?: string;
+}
+
+export const mutedWords = (): MutedWord[] =>
+  (preferenceOf<T.Preference & { items?: MutedWord[] }>(preferences(), MUTED_WORDS)?.items ?? []).filter(
+    (w) => !w.expiresAt || new Date(w.expiresAt).getTime() > Date.now(),
+  );
+
+/** Languages written without spaces between words: a muted word matches anywhere in the text. */
+const NO_SPACES = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\u0e00-\u0e7f]/;
+const PUNCT = /^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/gu;
+
+/** Whether a post hits one of the muted words, as the official app (@atproto/api's `matchMuteWords`) decides:
+ *  tags for every word; for "content" words, the text: a phrase or a no-spaces language anywhere, a word as a word. */
+export function hitsMutedWord(p: T.PostView, words: MutedWord[], me?: string): boolean {
+  if (!words.length || p.author.did === me) return false;
+  const text = (p.record.text ?? "").toLowerCase();
+  const tags = [
+    ...((p.record as { tags?: string[] }).tags ?? []),
+    ...(p.record.facets ?? []).flatMap((f) => f.features.flatMap((x) => (x.$type === "app.bsky.richtext.facet#tag" ? [x.tag] : []))),
+  ].map((t) => t.toLowerCase());
+  const tokens = text.split(/\s+/).filter(Boolean);
+  for (const w of words) {
+    if (w.actorTarget === "exclude-following" && p.author.viewer?.following) continue;
+    const word = w.value.toLowerCase().replace(/^#/, "");
+    if (!word) continue;
+    if (tags.includes(word)) return true;
+    if (!w.targets.includes("content")) continue;
+    if ([...word].length === 1 || NO_SPACES.test(word) || /[\s\p{P}]/u.test(word)) {
+      if (text.includes(word)) return true;
+      continue;
+    }
+    for (const t of tokens) if (t === word || t.replace(PUNCT, "") === word) return true;
+  }
+  return false;
+}
+
+/** A feed without the posts that hit a muted word (a repost of one, a reply to one, included). */
+export function withoutMutedWords(items: T.FeedViewPost[], me?: string): T.FeedViewPost[] {
+  const words = mutedWords();
+  if (!words.length) return items;
+  return items.filter((i) => {
+    const parent = i.reply?.parent as T.PostView | undefined;
+    return !hitsMutedWord(i.post, words, me) && !(parent && "author" in parent && hitsMutedWord(parent, words, me));
+  });
 }

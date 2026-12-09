@@ -2,7 +2,7 @@ import { effect, resource, signal, untracked, View } from "nsh";
 import * as api from "../api";
 import { createPager, PagedList, type Pager } from "../Feed";
 import { FeedPost } from "../Post";
-import { homeFeedPref, loadPreferences, SAVED_FEEDS, tuneTimeline } from "../prefs";
+import { homeFeedPref, loadPreferences, SAVED_FEEDS, tuneTimeline, withoutMutedWords } from "../prefs";
 import { openThread } from "../state";
 import { TabStrip } from "../ui";
 import type * as T from "../types";
@@ -63,14 +63,14 @@ export function Home() {
     if (!p) {
       p = createPager<T.FeedViewPost>(async (cursor) => {
         if (t.feed) {
-          const page = await api.getFeed(t.feed, cursor);
-          return { items: page.feed, cursor: page.cursor };
+          const [page] = await Promise.all([api.getFeed(t.feed, cursor), loadPreferences().catch(() => [])]);
+          return { items: withoutMutedWords(page.feed, api.session()?.did), cursor: page.cursor };
         }
         await loadPreferences().catch(() => []);
         // A page the filters empty would end the list: read on, a few pages at most.
         for (let n = 0; ; n++) {
           const page = await api.getTimeline(cursor);
-          const items = tuneTimeline(page.feed, homeFeedPref(), api.session()?.did);
+          const items = withoutMutedWords(tuneTimeline(page.feed, homeFeedPref(), api.session()?.did), api.session()?.did);
           if (items.length || !page.cursor || n === 2) return { items, cursor: page.cursor };
           cursor = page.cursor;
         }

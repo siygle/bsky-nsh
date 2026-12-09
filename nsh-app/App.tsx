@@ -20,7 +20,7 @@ import { Languages } from "./src/screens/Languages";
 import { loadLanguages } from "./src/languages";
 import { Login } from "./src/screens/Login";
 import { Notifications } from "./src/screens/Notifications";
-import { FollowingFeedPrefs, ThreadPrefs } from "./src/screens/Preferences";
+import { FollowingFeedPrefs, MutedWords, ThreadPrefs } from "./src/screens/Preferences";
 import { People, PEOPLE_TITLES, Quotes, Saved } from "./src/screens/People";
 import { Profile } from "./src/screens/Profile";
 import { Search } from "./src/screens/Search";
@@ -73,6 +73,8 @@ function titleOf(t: Tab, r: Route) {
       return "Threads";
     case "languages":
       return "Languages";
+    case "mutedWords":
+      return "Muted words & tags";
   }
 }
 
@@ -127,6 +129,8 @@ function Page(props: { tab: Tab; route: Route; depth: () => number }) {
           <ThreadPrefs />
         ) : r.name === "languages" ? (
           <Languages />
+        ) : r.name === "mutedWords" ? (
+          <MutedWords />
         ) : (
           <Settings />
         )}

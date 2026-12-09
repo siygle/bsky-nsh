@@ -876,3 +876,56 @@ test("languages: feeds ask in the content languages, posts are tagged with the p
   await again.waitUntil(() => called("com.atproto.repo.createRecord").length === 1);
   expect(called("com.atproto.repo.createRecord")[0].body.record).toMatchObject({ text: "こんにちは", langs: ["ja"] });
 });
+
+// ---- muted words ----
+
+test("hitsMutedWord: words as words, phrases and no-space languages anywhere, tags, following exclusion, expiry", async () => {
+  const { hitsMutedWord } = await import("./src/prefs");
+  const p = (text: string, extra: object = {}, author: object = bob) => ({ ...postBy(author as typeof me, 1, text).post, ...extra });
+  const w = (value: string, more: object = {}) => ({ value, targets: ["content", "tag"] as ("content" | "tag")[], ...more });
+  expect(hitsMutedWord(p("I love Spoilers!"), [w("spoilers")])).toBe(true);
+  expect(hitsMutedWord(p("no spoilerish words"), [w("spoilers")])).toBe(false);
+  expect(hitsMutedWord(p("the season finale tonight"), [w("season finale")])).toBe(true);
+  expect(hitsMutedWord(p("今日はネタバレなし"), [w("ネタバレ")])).toBe(true);
+  const tagged = p("see this", { record: { text: "see this", createdAt: "", facets: [{ index: { byteStart: 0, byteEnd: 1 }, features: [{ $type: "app.bsky.richtext.facet#tag", tag: "Politics" }] }] } });
+  expect(hitsMutedWord(tagged, [w("politics", { targets: ["tag"] })])).toBe(true);
+  expect(hitsMutedWord(p("politics talk"), [w("politics", { targets: ["tag"] })])).toBe(false);
+  const followed = { ...bob, viewer: { following: "at://f" } };
+  expect(hitsMutedWord(p("spoilers", {}, followed), [w("spoilers", { actorTarget: "exclude-following" })])).toBe(false);
+  expect(hitsMutedWord(p("spoilers", {}, me), [w("spoilers")], ALICE)).toBe(false);
+});
+
+test("muted words: added in Settings, saved to the account, hidden from Home", async () => {
+  let prefs: object[] = [{ $type: "app.bsky.actor.defs#mutedWordsPref", items: [{ value: "old", targets: ["content", "tag"], expiresAt: "2000-01-01T00:00:00Z" }] }];
+  const { app, called } = await signedIn({
+    "app.bsky.actor.getProfile": () => ({ ...me, followersCount: 0, followsCount: 0, postsCount: 0 }),
+    "app.bsky.actor.getPreferences": () => ({ preferences: prefs }),
+    "app.bsky.actor.putPreferences": (_, b) => {
+      prefs = b.preferences;
+      return {};
+    },
+    "app.bsky.feed.getTimeline": () => ({ feed: [postBy(bob, 1, "Big spoilers ahead"), postBy(bob, 2, "Nice weather")] }),
+  });
+  await app.waitFor("text:Big spoilers ahead");
+  await app.press("label:Profile");
+  await app.press("label:Settings");
+  await app.press("label:Muted words & tags");
+  // An expired word no longer shows.
+  expect(app.shows("text:old")).toBe(false);
+  await app.type("id:muted-word", "Spoilers");
+  await app.press("label:Add");
+  await app.waitUntil(() => called("app.bsky.actor.putPreferences").length === 1);
+  expect(called("app.bsky.actor.putPreferences")[0].body.preferences).toEqual([
+    {
+      $type: "app.bsky.actor.defs#mutedWordsPref",
+      items: [
+        { value: "old", targets: ["content", "tag"], expiresAt: "2000-01-01T00:00:00Z" },
+        { value: "Spoilers", targets: ["content", "tag"], actorTarget: "all" },
+      ],
+    },
+  ]);
+  await app.waitFor("label:Remove Spoilers");
+  await app.press("label:Home");
+  await app.waitFor("text:Nice weather");
+  await app.waitUntil(() => !app.shows("text:Big spoilers ahead"));
+});
