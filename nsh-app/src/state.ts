@@ -1,5 +1,5 @@
 // App-wide state: tabs, navigation stacks, optimistic post interactions, the composer.
-import { signal } from "nsh";
+import { setColorScheme, signal, Storage } from "nsh";
 import { createNavStack, type NavStackState } from "nsh/base";
 import * as api from "./api";
 import type * as T from "./types";
@@ -168,3 +168,20 @@ export const postedAt = signal(0);
 
 /** Bumped to put the keyboard in the search field (`/`). */
 export const searchFocus = signal(0);
+
+// ---- appearance (the app's own light / dark choice; Omarchy follows its desktop theme instead) ----
+
+export type Appearance = "system" | "light" | "dark";
+const APPEARANCE_KEY = "bsky.appearance";
+export const appearance = signal<Appearance>("system");
+
+export async function loadAppearance() {
+  const v = await Storage.getItem(APPEARANCE_KEY).catch(() => null);
+  if (v === "light" || v === "dark") setAppearance(v, false);
+}
+
+export function setAppearance(v: Appearance, save = true) {
+  appearance.set(v);
+  setColorScheme(v);
+  if (save) Storage.setItem(APPEARANCE_KEY, v).catch(() => {});
+}

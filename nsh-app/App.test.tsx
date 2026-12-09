@@ -605,3 +605,24 @@ test("save a post, see it in Saved posts, and remove it", async () => {
   await app.waitUntil(() => called("app.bsky.bookmark.deleteBookmark").length === 1);
   expect(called("app.bsky.bookmark.deleteBookmark")[0].body).toEqual({ uri: p.post.uri });
 });
+
+test("Appearance: dark, light or the system's, kept across launches", async () => {
+  const handlers = { "app.bsky.actor.getProfile": () => ({ ...me, followersCount: 0, followsCount: 0, postsCount: 0 }) };
+  const { app } = await signedIn(handlers);
+  const bg = () => app.viewStyle("id:look-default")?.backgroundColor;
+  const light = bg();
+  await app.press("label:Profile");
+  await app.press("label:Settings");
+  app.onDialog((d) => (d.title === "Appearance" ? "Dark" : null));
+  await app.press("label:Appearance");
+  await app.waitUntil(() => app.storage()["bsky.appearance"] === "dark");
+  expect(app.texts()).toContain("Dark");
+  expect(bg()).not.toBe(light);
+
+  const again = await signedIn(handlers, { storage: { "bsky.appearance": "dark" } });
+  await again.app.waitUntil(() => again.app.viewStyle("id:look-default")?.backgroundColor === bg());
+  app.onDialog((d) => (d.title === "Appearance" ? "System" : null));
+  await app.press("label:Appearance");
+  await app.waitUntil(() => bg() === light);
+  expect(app.storage()["bsky.appearance"]).toBe("system");
+});

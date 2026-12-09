@@ -1,9 +1,9 @@
 import { appInfo, openUrl, platform, Text, View } from "nsh";
 import { AlertDialog } from "nsh/base";
 import * as api from "../api";
-import { pollUnread, push, stacks, tab } from "../state";
+import { appearance, pollUnread, push, setAppearance, stacks, tab, type Appearance } from "../state";
 import { Avatar } from "../ui";
-import { look, pressCls, ripple } from "../look";
+import { isOmarchy, look, pressCls, ripple } from "../look";
 
 function Row(props: { label: string; detail?: string; destructive?: boolean; onPress: () => void }) {
   return (
@@ -16,6 +16,20 @@ function Row(props: { label: string; detail?: string; destructive?: boolean; onP
       </If>
     </View>
   );
+}
+
+const APPEARANCES: Record<Appearance, string> = { system: "System", light: "Light", dark: "Dark" };
+
+async function chooseAppearance() {
+  const { action } = await AlertDialog.show({
+    title: "Appearance",
+    presentation: "actionSheet",
+    actions: [
+      ...(Object.keys(APPEARANCES) as Appearance[]).map((id) => ({ label: APPEARANCES[id], id })),
+      { label: "Cancel", role: "cancel" as const, id: "cancel" },
+    ],
+  });
+  if (action && action in APPEARANCES) setAppearance(action as Appearance);
 }
 
 export function Settings() {
@@ -45,6 +59,9 @@ export function Settings() {
             </View>
           </View>
         )}
+      </If>
+      <If when={!isOmarchy()}>
+        <Row label="Appearance" detail={APPEARANCES[appearance()]} onPress={chooseAppearance} />
       </If>
       <If when={api.session()}>
         <Row label="Saved posts" onPress={() => push({ name: "saved" })} />
