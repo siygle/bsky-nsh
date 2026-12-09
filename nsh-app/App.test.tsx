@@ -83,3 +83,306 @@ test("desktop keys: j moves, l likes the post under the cursor (asks to sign in)
   await app.keyboard.press("shift+/");
   await app.waitFor("text:Keyboard shortcuts");
 });
+
+// ---- OAuth sign-in (AT Protocol: PAR + PKCE + DPoP), against a stubbed account, PDS and auth server ----
+
+type Req = { method: string; url: string; headers: Record<string, string>; body?: string | null };
+
+const PDS = "https://pds.test";
+const AUTH = "https://auth.test";
+const ALICE = "did:plc:alice";
+const CALLBACK = "io.github.siygle:/callback";
+
+const hdr = (r: Req, name: string) => Object.entries(r.headers).find(([k]) => k.toLowerCase() === name.toLowerCase())?.[1];
+const unb64url = (s: string) => {
+  s = s.replace(/-/g, "+").replace(/_/g, "/");
+  while (s.length % 4) s += "=";
+  return atob(s);
+};
+/** A DPoP proof's header and payload. */
+const jwt = (token: string) => {
+  const [h, p] = token.split(".");
+  return { header: JSON.parse(unb64url(h)), payload: JSON.parse(unb64url(p)) };
+};
+const form = (body?: string | null) => Object.fromEntries(new URLSearchParams(body ?? ""));
+const callback = (q: Record<string, string>) => `${CALLBACK}?${new URLSearchParams(q).toString()}`;
+
+/** The network of an account alice.test on pds.test, signing in at auth.test. Both servers ask for a DPoP nonce first. */
+function oauthNetwork(opts: { sub?: string } = {}) {
+  const log = { par: [] as Record<string, string>[], parProofs: [] as any[], token: [] as Record<string, string>[], pds: [] as Req[] };
+  const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => ({
+    status,
+    headers: { "content-type": "application/json", ...headers },
+    body: JSON.stringify(body),
+  });
+  const routes = {
+    ...network,
+    "GET https://alice.test/.well-known/atproto-did": { status: 200, headers: { "content-type": "text/plain" }, body: ALICE },
+    [`GET https://plc.directory/${ALICE}`]: json({
+      id: ALICE,
+      alsoKnownAs: ["at://alice.test"],
+      service: [{ id: "#atproto_pds", type: "AtprotoPersonalDataServer", serviceEndpoint: PDS }],
+    }),
+    "GET https://plc.directory/did:plc:mallory": json({
+      id: "did:plc:mallory",
+      alsoKnownAs: ["at://mallory.test"],
+      service: [{ id: "#atproto_pds", type: "AtprotoPersonalDataServer", serviceEndpoint: PDS }],
+    }),
+    [`GET ${PDS}/.well-known/oauth-protected-resource`]: json({ resource: PDS, authorization_servers: [AUTH] }),
+    [`GET ${AUTH}/.well-known/oauth-authorization-server`]: json({
+      issuer: AUTH,
+      authorization_endpoint: `${AUTH}/oauth/authorize`,
+      token_endpoint: `${AUTH}/oauth/token`,
+      pushed_authorization_request_endpoint: `${AUTH}/oauth/par`,
+      revocation_endpoint: `${AUTH}/oauth/revoke`,
+      scopes_supported: ["atproto", "transition:generic"],
+      dpop_signing_alg_values_supported: ["ES256"],
+      code_challenge_methods_supported: ["S256"],
+    }),
+    [`POST ${AUTH}/oauth/par`]: (r: Req) => {
+      const proof = jwt(hdr(r, "DPoP")!);
+      log.parProofs.push(proof);
+      if (proof.payload.nonce !== "as-1") return json({ error: "use_dpop_nonce" }, 400, { "DPoP-Nonce": "as-1" });
+      log.par.push(form(r.body));
+      return json({ request_uri: "urn:ietf:params:oauth:request_uri:req-1", expires_in: 60 }, 201);
+    },
+    [`POST ${AUTH}/oauth/token`]: (r: Req) => {
+      const f = form(r.body);
+      log.token.push(f);
+      if (jwt(hdr(r, "DPoP")!).payload.nonce !== "as-1") return json({ error: "use_dpop_nonce" }, 400, { "DPoP-Nonce": "as-1" });
+      return json({
+        access_token: "at-1",
+        refresh_token: "rt-1",
+        token_type: "DPoP",
+        expires_in: 300,
+        scope: "atproto transition:generic",
+        sub: opts.sub ?? ALICE,
+      });
+    },
+    [`GET ${PDS}/xrpc/*`]: (r: Req) => {
+      log.pds.push(r);
+      if (jwt(hdr(r, "DPoP")!).payload.nonce !== "pds-1") {
+        return json({ error: "use_dpop_nonce" }, 401, { "DPoP-Nonce": "pds-1", "WWW-Authenticate": 'DPoP error="use_dpop_nonce"' });
+      }
+      const nsid = new URL(r.url).pathname.slice("/xrpc/".length);
+      if (nsid === "app.bsky.notification.getUnreadCount") return json({ count: 3 });
+      if (nsid === "app.bsky.actor.getProfile") return json({ did: ALICE, handle: "alice.test", displayName: "Alice" });
+      return json({ feed: [], notifications: [] });
+    },
+  };
+  return { routes, log };
+}
+
+async function startSignIn(routes: Record<string, unknown>) {
+  const app = await open("./App.tsx", { network: routes as never, platform: "linux" });
+  await app.press("label:Profile");
+  await app.waitFor("text:Sign in to Bluesky");
+  await app.type("id:handle", "alice.test");
+  await app.press("label:Sign in with Bluesky");
+  await app.waitFor("text:Waiting for your browser…");
+  return app;
+}
+
+test("sign in: PAR with PKCE and DPoP (nonce retry), the browser, the callback, then DPoP-bound PDS calls", async () => {
+  const { routes, log } = oauthNetwork();
+  const app = await startSignIn(routes);
+
+  // PAR: first proof had no nonce and was refused, the retry carried the server's.
+  expect(log.parProofs).toHaveLength(2);
+  expect(log.parProofs[0].payload.nonce).toBeUndefined();
+  expect(log.parProofs[1].header).toMatchObject({ typ: "dpop+jwt", alg: "ES256", jwk: { kty: "EC", crv: "P-256" } });
+  expect(log.parProofs[1].header.jwk.d).toBeUndefined();
+  expect(log.parProofs[1].payload).toMatchObject({ htm: "POST", htu: `${AUTH}/oauth/par`, nonce: "as-1" });
+  const par = log.par[0];
+  expect(par).toMatchObject({
+    client_id: "https://siygle.github.io/bsky-nsh/oauth-client-metadata.json",
+    response_type: "code",
+    redirect_uri: CALLBACK,
+    scope: "atproto transition:generic",
+    code_challenge_method: "S256",
+    login_hint: "alice.test",
+  });
+  expect(par.state.length).toBeGreaterThan(10);
+  expect(Object.keys(app.storage())).toContain(`bsky.oauth.pending.${par.state}`);
+
+  // The browser gets the server's page for the pushed request; nothing else.
+  expect(app.openedUrls()).toEqual([
+    `${AUTH}/oauth/authorize?client_id=${encodeURIComponent(par.client_id)}&request_uri=${encodeURIComponent("urn:ietf:params:oauth:request_uri:req-1")}`,
+  ]);
+
+  await app.openWithUrl(callback({ state: par.state, iss: AUTH, code: "code-1" }));
+  await app.waitUntil(() => !!app.storage()["bsky.session"]);
+
+  // The code exchange proves the PKCE verifier and keeps the nonce.
+  const tokenReq = log.token.at(-1)!;
+  expect(tokenReq).toMatchObject({ grant_type: "authorization_code", code: "code-1", redirect_uri: CALLBACK });
+  const { sha256b64url } = await import("./src/oauth");
+  expect(await sha256b64url(tokenReq.code_verifier)).toBe(par.code_challenge);
+
+  const s = JSON.parse(app.storage()["bsky.session"]);
+  expect(s).toMatchObject({ did: ALICE, handle: "alice.test", pds: PDS, issuer: AUTH, accessToken: "at-1", refreshToken: "rt-1" });
+  expect(Object.keys(app.storage()).filter((k) => k.startsWith("bsky.oauth.pending."))).toEqual([]);
+
+  // PDS calls carry the token as DPoP, a proof bound to it (ath), and the PDS's nonce, which is kept.
+  await app.waitUntil(() => JSON.parse(app.storage()["bsky.session"]).pdsNonce === "pds-1");
+  const req = log.pds.find((r) => r.url.includes("getUnreadCount") && jwt(hdr(r, "DPoP")!).payload.nonce === "pds-1")!;
+  expect(hdr(req, "Authorization")).toBe("DPoP at-1");
+  const proof = jwt(hdr(req, "DPoP")!).payload;
+  expect(proof).toMatchObject({ htm: "GET", htu: `${PDS}/xrpc/app.bsky.notification.getUnreadCount`, ath: await sha256b64url("at-1") });
+  await app.waitFor("text:Signed in as @alice.test");
+});
+
+test("a link with an unknown state is ignored", async () => {
+  const { routes, log } = oauthNetwork();
+  const app = await startSignIn(routes);
+  await app.openWithUrl(callback({ state: "someone-elses", iss: AUTH, code: "code-1" }));
+  expect(log.token).toHaveLength(0);
+  expect(app.storage()["bsky.session"]).toBeUndefined();
+  expect(app.texts()).toContain("Waiting for your browser…");
+});
+
+test("a callback from another server (iss) is refused before any token request", async () => {
+  const { routes, log } = oauthNetwork();
+  const app = await startSignIn(routes);
+  const state = log.par[0].state;
+  await app.openWithUrl(callback({ state, iss: "https://evil.test", code: "code-1" }));
+  await app.waitFor("text:That sign-in link came from the wrong server");
+  expect(log.token).toHaveLength(0);
+  expect(app.storage()["bsky.session"]).toBeUndefined();
+  // One use: the same link again does nothing.
+  await app.openWithUrl(callback({ state, iss: AUTH, code: "code-1" }));
+  expect(log.token).toHaveLength(0);
+});
+
+test("signing in as another account than the one entered (sub) is refused", async () => {
+  const { routes, log } = oauthNetwork({ sub: "did:plc:mallory" });
+  const app = await startSignIn(routes);
+  await app.openWithUrl(callback({ state: log.par[0].state, iss: AUTH, code: "code-1" }));
+  await app.waitFor("text:You signed in with a different account than the one you entered");
+  expect(app.storage()["bsky.session"]).toBeUndefined();
+});
+
+test("cancel stops waiting and forgets the sign-in", async () => {
+  const { routes, log } = oauthNetwork();
+  const app = await startSignIn(routes);
+  await app.press("label:Cancel");
+  await app.waitFor("label:Sign in with Bluesky");
+  await app.openWithUrl(callback({ state: log.par[0].state, iss: AUTH, code: "code-1" }));
+  expect(log.token).toHaveLength(0);
+});
+
+async function storedSession(over: Record<string, unknown> = {}) {
+  const { newDpopKey } = await import("./src/oauth");
+  return JSON.stringify({
+    did: ALICE,
+    handle: "alice.test",
+    pds: PDS,
+    issuer: AUTH,
+    tokenEndpoint: `${AUTH}/oauth/token`,
+    accessToken: "old",
+    refreshToken: "rt-1",
+    expiresAt: Date.now() - 1000,
+    scope: "atproto transition:generic",
+    dpop: await newDpopKey(),
+    asNonce: "as-1",
+    pdsNonce: "pds-1",
+    ...over,
+  });
+}
+
+/** A PDS that rejects the expired token `old`, and an auth server that refreshes `rt-1` once. */
+function refreshNetwork(refused = false) {
+  const log = { refreshes: [] as Record<string, string>[], pds: [] as Req[] };
+  const routes = {
+    ...network,
+    [`POST ${AUTH}/oauth/token`]: (r: Req) => {
+      log.refreshes.push(form(r.body));
+      if (refused) return { status: 400, body: { error: "invalid_grant", error_description: "refresh token revoked" } };
+      return {
+        status: 200,
+        body: { access_token: "new", refresh_token: "rt-2", token_type: "DPoP", expires_in: 300, scope: "atproto transition:generic", sub: ALICE },
+      };
+    },
+    [`GET ${PDS}/xrpc/*`]: (r: Req) => {
+      log.pds.push(r);
+      if (hdr(r, "Authorization") !== "DPoP new") {
+        return { status: 401, headers: { "WWW-Authenticate": 'DPoP error="invalid_token"' }, body: { error: "InvalidToken" } };
+      }
+      return { status: 200, body: r.url.includes("getUnreadCount") ? { count: 2 } : { feed: [] } };
+    },
+  };
+  return { routes, log };
+}
+
+test("an expired token is refreshed once (refresh tokens are single use), saved, and the calls retried", async () => {
+  const { routes, log } = refreshNetwork();
+  const app = await open("./App.tsx", { network: routes as never, platform: "linux", storage: { "bsky.session": await storedSession() } });
+  await app.waitUntil(() => JSON.parse(app.storage()["bsky.session"] ?? "{}").accessToken === "new");
+  await app.waitUntil(() => log.pds.some((r) => r.url.includes("getUnreadCount") && hdr(r, "Authorization") === "DPoP new"));
+  // The timeline and the unread count both hit 401 at start: one refresh served them.
+  expect(log.refreshes).toHaveLength(1);
+  expect(log.refreshes[0]).toMatchObject({ grant_type: "refresh_token", refresh_token: "rt-1" });
+  expect(JSON.parse(app.storage()["bsky.session"]).refreshToken).toBe("rt-2");
+});
+
+test("a refused refresh signs out", async () => {
+  const { routes } = refreshNetwork(true);
+  const app = await open("./App.tsx", { network: routes as never, platform: "linux", storage: { "bsky.session": await storedSession() } });
+  await app.waitUntil(() => app.storage()["bsky.session"] === undefined);
+  await app.press("label:Profile");
+  await app.waitFor("text:Sign in to Bluesky");
+});
+
+test("an app-password session from before OAuth is discarded", async () => {
+  const old = JSON.stringify({ did: ALICE, handle: "alice.test", accessJwt: "a", refreshJwt: "r", service: "https://bsky.social" });
+  const app = await open("./App.tsx", { network, platform: "linux", storage: { "bsky.session": old } });
+  await app.press("label:Profile");
+  await app.waitFor("text:Sign in to Bluesky");
+  expect(app.storage()["bsky.session"]).toBeUndefined();
+});
+
+// ---- OAuth pure parts ----
+
+test("b64url is base64url without padding", async () => {
+  const { b64url } = await import("./src/oauth");
+  expect(b64url(new Uint8Array([]))).toBe("");
+  expect(b64url(new TextEncoder().encode("hello"))).toBe("aGVsbG8");
+  expect(b64url(new Uint8Array([0xfb, 0xff]))).toBe("-_8");
+  expect(b64url(new Uint8Array([0xfb, 0xff, 0xbf]).buffer)).toBe("-_-_");
+});
+
+test("dpopProof is an ES256 JWT that verifies with the public JWK", async () => {
+  const { dpopProof, newDpopKey, sha256b64url } = await import("./src/oauth");
+  const key = await newDpopKey();
+  const proof = await dpopProof(key, "GET", `${PDS}/xrpc/app.bsky.feed.getTimeline?limit=30`, "n-1", "tok");
+  const [h, p, sig] = proof.split(".");
+  const { header, payload } = jwt(proof);
+  expect(header).toEqual({ typ: "dpop+jwt", alg: "ES256", jwk: key.pub });
+  expect(payload).toMatchObject({ htm: "GET", htu: `${PDS}/xrpc/app.bsky.feed.getTimeline`, nonce: "n-1", ath: await sha256b64url("tok") });
+  expect(typeof payload.jti).toBe("string");
+  expect(Math.abs(payload.iat - Date.now() / 1000)).toBeLessThan(60);
+
+  const pub = await crypto.subtle.importKey("jwk", key.pub as never, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+  const sigBytes = Uint8Array.from(unb64url(sig), (c) => c.charCodeAt(0));
+  expect(sigBytes.length).toBe(64);
+  const input = new TextEncoder().encode(`${h}.${p}`);
+  expect(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pub, sigBytes, input)).toBe(true);
+  expect(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pub, sigBytes, new TextEncoder().encode(`${h}.x`))).toBe(false);
+});
+
+test("finishSignIn refuses a link of another attempt (state) or server (iss)", async () => {
+  const { finishSignIn, newDpopKey } = await import("./src/oauth");
+  const pending = {
+    state: "s-1",
+    verifier: "v",
+    issuer: AUTH,
+    did: ALICE,
+    tokenEndpoint: `${AUTH}/oauth/token`,
+    authorizeUrl: `${AUTH}/oauth/authorize`,
+    dpop: await newDpopKey(),
+    createdAt: Date.now(),
+  };
+  await expect(finishSignIn(pending, callback({ state: "s-2", iss: AUTH, code: "c" }))).rejects.toMatchObject({ code: "state" });
+  await expect(finishSignIn(pending, callback({ state: "s-1", iss: "https://evil.test", code: "c" }))).rejects.toMatchObject({ code: "issuer" });
+  await expect(finishSignIn(pending, `bluesky-nsh:/callback?state=s-1&iss=${AUTH}&code=c`)).rejects.toMatchObject({ code: "callback" });
+});
