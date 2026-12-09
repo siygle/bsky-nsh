@@ -63,6 +63,7 @@ export function Settings() {
       <If when={!isOmarchy()}>
         <Row label="Appearance" detail={APPEARANCES[appearance()]} onPress={chooseAppearance} />
       </If>
+      <Row label="Languages" onPress={() => push({ name: "languages" })} />
       <If when={api.session()}>
         <Row label="Saved posts" onPress={() => push({ name: "saved" })} />
         <Row label="Following feed preferences" onPress={() => push({ name: "feedPrefs" })} />

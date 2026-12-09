@@ -16,6 +16,8 @@ import { followOmarchy } from "./src/omarchy";
 import { cycleHomeFeed } from "./src/screens/Home";
 import { EditProfile } from "./src/screens/EditProfile";
 import { Home } from "./src/screens/Home";
+import { Languages } from "./src/screens/Languages";
+import { loadLanguages } from "./src/languages";
 import { Login } from "./src/screens/Login";
 import { Notifications } from "./src/screens/Notifications";
 import { FollowingFeedPrefs, ThreadPrefs } from "./src/screens/Preferences";
@@ -69,6 +71,8 @@ function titleOf(t: Tab, r: Route) {
       return "Following feed";
     case "threadPrefs":
       return "Threads";
+    case "languages":
+      return "Languages";
   }
 }
 
@@ -121,6 +125,8 @@ function Page(props: { tab: Tab; route: Route; depth: () => number }) {
           <FollowingFeedPrefs />
         ) : r.name === "threadPrefs" ? (
           <ThreadPrefs />
+        ) : r.name === "languages" ? (
+          <Languages />
         ) : (
           <Settings />
         )}
@@ -354,6 +360,7 @@ function bindKeys() {
 function App() {
   followOmarchy();
   loadAppearance();
+  loadLanguages();
   // The OAuth callback (io.github.siygle:/callback) comes back as a link; the launch link included.
   UrlScheme.on("open", ({ url }) => {
     api.handleCallback(url).then((signedIn) => {

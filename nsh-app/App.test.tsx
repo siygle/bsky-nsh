@@ -829,3 +829,50 @@ test("thread replies follow the account's sort preference, and changing it is sa
   await app.waitFor("text:Reply 11");
   expect(order()).toEqual(["Reply 11", "Reply 13", "Reply 12"]);
 });
+
+// ---- languages ----
+
+test("custom feeds keep posts in the user's languages (declared language only; a page is never emptied)", async () => {
+  const { preferredLanguageOnly } = await import("./src/languages");
+  const inLang = (i: number, langs?: string[]) => {
+    const p = postBy(bob, i);
+    return { post: { ...p.post, record: { ...p.post.record, ...(langs ? { langs } : {}) } } };
+  };
+  const items = [inLang(1, ["en-US"]), inLang(2, ["ja"]), inLang(3), inLang(4, ["ja", "en"]), inLang(5, ["zh"])] as never[];
+  const uris = (l: { post: { uri: string } }[]) => l.map((i) => i.post.uri.split("/").pop());
+  expect(uris(preferredLanguageOnly(items, ["en"]))).toEqual(["p1", "p3", "p4"]);
+  expect(uris(preferredLanguageOnly(items, ["ja", "zh"]))).toEqual(["p2", "p3", "p4", "p5"]);
+  expect(uris(preferredLanguageOnly([inLang(2, ["ja"])] as never[], ["en"]))).toEqual(["p2"]);
+});
+
+test("languages: feeds ask in the content languages, posts are tagged with the post language, kept across launches", async () => {
+  const seen: string[] = [];
+  const routes = {
+    "GET https://public.api.bsky.app/xrpc/app.bsky.feed.getFeed*": (r: Req) => {
+      seen.push(hdr(r, "Accept-Language") ?? "");
+      return { status: 200, body: { feed: [post(1)] } };
+    },
+  };
+  const app = await open("./App.tsx", { network: routes as never, platform: "linux" });
+  await app.waitFor("text:Hello from post 1 #nsh");
+  expect(seen[0]).toBe("en");
+  await app.press("label:Profile");
+  await app.press("label:Settings");
+  await app.press("label:Languages");
+  await app.press(`label:${(await import("./src/languages")).languageName("ja")}`);
+  await app.press(`label:Post in ${(await import("./src/languages")).languageName("ja")}`);
+  await app.waitUntil(() => JSON.parse(app.storage()["bsky.languages"] ?? "{}").post === "ja");
+  expect(JSON.parse(app.storage()["bsky.languages"])).toEqual({ content: ["en", "ja"], post: "ja" });
+  await app.waitUntil(() => seen.at(-1) === "en,ja");
+
+  // Signed in, after a restart: a new post is tagged ja.
+  const { app: again, called } = await signedIn(
+    { "com.atproto.repo.createRecord": () => ({ uri: `at://${ALICE}/app.bsky.feed.post/new`, cid: "n" }) },
+    { storage: { "bsky.languages": app.storage()["bsky.languages"] } },
+  );
+  await again.press("label:New post");
+  await again.type("id:composer-input", "こんにちは");
+  await again.press("label:Post");
+  await again.waitUntil(() => called("com.atproto.repo.createRecord").length === 1);
+  expect(called("com.atproto.repo.createRecord")[0].body.record).toMatchObject({ text: "こんにちは", langs: ["ja"] });
+});

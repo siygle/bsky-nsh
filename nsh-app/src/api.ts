@@ -3,6 +3,7 @@
 // Signed in, requests go to the account's PDS with a DPoP-bound OAuth token (src/oauth.ts).
 import { signal, Storage } from "nsh";
 import * as oauth from "./oauth";
+import { contentLanguages, postLanguage, preferredLanguageOnly } from "./languages";
 import type * as T from "./types";
 
 export const PUBLIC_APPVIEW = "https://public.api.bsky.app";
@@ -78,12 +79,10 @@ function parse<R>(status: number, ok: boolean, text: string): R {
 }
 
 /** An unauthenticated call (the public AppView). */
-async function publicCall<R>(
-  method: "GET" | "POST",
-  nsid: string,
-  opts: { params?: Record<string, unknown>; body?: unknown } = {},
-): Promise<R> {
-  const headers: Record<string, string> = { Accept: "application/json" };
+type CallOpts = { params?: Record<string, unknown>; body?: unknown; headers?: Record<string, string> };
+
+async function publicCall<R>(method: "GET" | "POST", nsid: string, opts: CallOpts = {}): Promise<R> {
+  const headers: Record<string, string> = { Accept: "application/json", ...opts.headers };
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
   const res = await fetch(`${PUBLIC_APPVIEW}/xrpc/${nsid}${qs(opts.params)}`, {
     method,
@@ -94,8 +93,8 @@ async function publicCall<R>(
 }
 
 /** One signed-in call to the session's PDS; keeps the nonce the PDS hands out. */
-async function pdsCall(s: oauth.OAuthSession, method: "GET" | "POST", nsid: string, opts: { params?: Record<string, unknown>; body?: unknown }) {
-  const headers: Record<string, string> = { Accept: "application/json" };
+async function pdsCall(s: oauth.OAuthSession, method: "GET" | "POST", nsid: string, opts: CallOpts) {
+  const headers: Record<string, string> = { Accept: "application/json", ...opts.headers };
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
   const nonce = s.pdsNonce;
   const res = await oauth.pdsRequest(s, method, `${s.pds}/xrpc/${nsid}${qs(opts.params)}`, {
@@ -126,11 +125,7 @@ async function refresh(stale: string) {
 }
 
 /** Calls an XRPC method: signed in, through the user's PDS (which proxies app.bsky.* to the AppView); else the public AppView. */
-export async function xrpc<R>(
-  method: "GET" | "POST",
-  nsid: string,
-  opts: { params?: Record<string, unknown>; body?: unknown } = {},
-): Promise<R> {
+export async function xrpc<R>(method: "GET" | "POST", nsid: string, opts: CallOpts = {}): Promise<R> {
   if (refreshing) await refreshing.catch(() => {});
   let s = session();
   if (!s) return publicCall<R>(method, nsid, opts);
@@ -226,8 +221,15 @@ export function getTimeline(cursor?: string) {
   if (!session()) return getFeed(DISCOVER_FEED, cursor);
   return xrpc<T.FeedPage>("GET", "app.bsky.feed.getTimeline", { params: { limit: 30, cursor } });
 }
-export const getFeed = (feed: string, cursor?: string) =>
-  xrpc<T.FeedPage>("GET", "app.bsky.feed.getFeed", { params: { feed, limit: 30, cursor } });
+/** A custom feed, asked for in the user's languages (the generator may use them) and filtered by them. */
+export async function getFeed(feed: string, cursor?: string): Promise<T.FeedPage> {
+  const langs = contentLanguages();
+  const page = await xrpc<T.FeedPage>("GET", "app.bsky.feed.getFeed", {
+    params: { feed, limit: 30, cursor },
+    headers: { "Accept-Language": langs.join(",") },
+  });
+  return { ...page, feed: preferredLanguageOnly(page.feed, langs) };
+}
 /** An account's posts; `includePins` puts its pinned post first (`reasonPin`). */
 export const getAuthorFeed = (actor: string, filter: string, cursor?: string, includePins = false) =>
   xrpc<T.FeedPage>("GET", "app.bsky.feed.getAuthorFeed", {
@@ -305,7 +307,7 @@ export const unmute = (actor: string) => (requireDid(), xrpc("POST", "app.bsky.g
 
 export async function post(text: string, reply?: { root: T.StrongRef; parent: T.StrongRef }, quote?: T.StrongRef) {
   const facets = await detectFacets(text);
-  const record: Record<string, unknown> = { text, langs: ["en"] };
+  const record: Record<string, unknown> = { text, langs: [postLanguage()] };
   if (facets.length) record.facets = facets;
   if (reply) record.reply = reply;
   if (quote) record.embed = { $type: "app.bsky.embed.record", record: quote };
