@@ -6,7 +6,8 @@
   "nsh": ">=0.9",
   "theme": "theme.json",
   "schemes": [
-    "bluesky-nsh"
+    "bluesky-nsh",
+    "io.github.siygle"
   ],
   "window": {
     "title": "Bluesky",
