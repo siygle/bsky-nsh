@@ -87,7 +87,24 @@ function parse<R>(status: number, ok: boolean, text: string): R {
 }
 
 /** An unauthenticated call (the public AppView). */
-type CallOpts = { params?: Record<string, unknown>; body?: unknown; headers?: Record<string, string> };
+type CallOpts = {
+  params?: Record<string, unknown>;
+  body?: unknown;
+  headers?: Record<string, string>;
+  /** A binary body sent as is (`uploadBlob`), instead of `body` as JSON. */
+  raw?: { data: Uint8Array; type: string };
+};
+
+/** The request body and its content type: `raw` bytes, or `body` as JSON. */
+function bodyOf(opts: CallOpts, headers: Record<string, string>) {
+  if (opts.raw) {
+    headers["Content-Type"] = opts.raw.type;
+    return opts.raw.data;
+  }
+  if (opts.body === undefined) return undefined;
+  headers["Content-Type"] = "application/json";
+  return JSON.stringify(opts.body);
+}
 
 async function publicCall<R>(method: "GET" | "POST", nsid: string, opts: CallOpts = {}): Promise<R> {
   const headers: Record<string, string> = { Accept: "application/json", ...opts.headers };
@@ -103,18 +120,10 @@ async function publicCall<R>(method: "GET" | "POST", nsid: string, opts: CallOpt
 /** One signed-in call to the session's PDS; keeps the nonce the PDS hands out. */
 async function pdsCall(s: Session, method: "GET" | "POST", nsid: string, opts: CallOpts) {
   const headers: Record<string, string> = { Accept: "application/json", ...opts.headers };
-  if (opts.body !== undefined) headers["Content-Type"] = "application/json";
-  if (s.kind === "password") {
-    return password.pdsRequest(s, method, `${s.pds}/xrpc/${nsid}${qs(opts.params)}`, {
-      headers,
-      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-    });
-  }
+  const body = bodyOf(opts, headers);
+  if (s.kind === "password") return password.pdsRequest(s, method, `${s.pds}/xrpc/${nsid}${qs(opts.params)}`, { headers, body });
   const nonce = s.pdsNonce;
-  const res = await oauth.pdsRequest(s, method, `${s.pds}/xrpc/${nsid}${qs(opts.params)}`, {
-    headers,
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-  });
+  const res = await oauth.pdsRequest(s, method, `${s.pds}/xrpc/${nsid}${qs(opts.params)}`, { headers, body });
   if (s.pdsNonce !== nonce && session() === s) await Storage.setItem(SESSION_KEY, JSON.stringify(s)).catch(() => {});
   return res;
 }
@@ -385,12 +394,41 @@ export const block = (did: string) => createRecord("app.bsky.graph.block", { sub
 export const mute = (actor: string) => (requireDid(), xrpc("POST", "app.bsky.graph.muteActor", { body: { actor } }));
 export const unmute = (actor: string) => (requireDid(), xrpc("POST", "app.bsky.graph.unmuteActor", { body: { actor } }));
 
-export async function post(text: string, reply?: { root: T.StrongRef; parent: T.StrongRef }, quote?: T.StrongRef) {
+/** Uploads an image (or other media) to the account's PDS; the blob ref goes in a record, which keeps it. */
+export function uploadBlob(data: Uint8Array, type: string) {
+  requireDid();
+  return xrpc<{ blob: T.BlobRef }>("POST", "com.atproto.repo.uploadBlob", { raw: { data, type } });
+}
+
+/** An image to post: its bytes (at most 1 MB, as the lexicon allows), alt text and size in pixels. */
+export interface PostImage {
+  data: Uint8Array;
+  type: string;
+  alt: string;
+  width?: number;
+  height?: number;
+}
+
+export async function post(
+  text: string,
+  reply?: { root: T.StrongRef; parent: T.StrongRef },
+  quote?: T.StrongRef,
+  images: PostImage[] = [],
+) {
   const facets = await detectFacets(text);
   const record: Record<string, unknown> = { text, langs: [postLanguage()] };
   if (facets.length) record.facets = facets;
   if (reply) record.reply = reply;
-  if (quote) record.embed = { $type: "app.bsky.embed.record", record: quote };
+  // One at a time: the PDS's nonce and a refresh are shared by the calls.
+  const uploaded = [];
+  for (const i of images) {
+    const { blob } = await uploadBlob(i.data, i.type);
+    uploaded.push({ image: blob, alt: i.alt, ...(i.width && i.height ? { aspectRatio: { width: i.width, height: i.height } } : {}) });
+  }
+  const media = uploaded.length ? { $type: "app.bsky.embed.images", images: uploaded } : undefined;
+  if (quote && media) record.embed = { $type: "app.bsky.embed.recordWithMedia", record: { $type: "app.bsky.embed.record", record: quote }, media };
+  else if (quote) record.embed = { $type: "app.bsky.embed.record", record: quote };
+  else if (media) record.embed = media;
   return createRecord("app.bsky.feed.post", record);
 }
 

@@ -130,7 +130,7 @@ One local commit per feature; each adds headless tests (stubbed network) to `App
 | 7 | Appearance: light / dark / system | yes | migrated | `877f8cb`. `setColorScheme`, key `bsky.appearance`; hidden on Omarchy (its theme decides) |
 | 8 | Saved / pinned custom feeds on Home, feed screen | yes | migrated (Home tabs) | `873c2bf`, lists `a04f658`. pinned `savedFeedsPrefV2` items as Home tabs in order (`getFeedGenerators`, `getList` + `getListFeed`), `[` / `]` cycle; no standalone feed screen or feed picker yet (#13) |
 | 9 | Edit profile (name, bio) | yes | migrated | `9a4a804`. `getRecord` + `putRecord` with `swapRecord`, keeps avatar/banner/other fields; 64 / 256 graphemes; avatar/banner need #10 |
-| 10 | Images in the composer | yes | pending | `Picker` exists; `oauth.pdsRequest` only sends string bodies, needs a binary body for `uploadBlob` |
+| 10 | Images in the composer | yes | partly | by paste only (`onPaste`: image data, or `file:` URIs read with `fs`, which `nsh.json` grants for ~/Pictures, Downloads, Desktop, Documents). `api.uploadBlob` sends a raw body (`CallOpts.raw`, both `pdsRequest`s take bytes); images embed with `aspectRatio`, quote + images = `recordWithMedia`. Over 1 MB: `src/media.ts` draws it smaller on an `OffscreenCanvas` (GPUI encodes PNG only, JPEG asks give PNG; canvases draw nothing from `blob:` URLs, so it draws from a `data:` URL). Pending: file picker / drop, alt text, video (`app.bsky.video` service) |
 | 11 | Video playback | yes | pending | NSH has `Video`; HLS playlists need checking on each host (GUI test) |
 | 12 | Muted words, content labels / moderation prefs | yes | partly | muted words & tags `fd340f9` (Settings page, hidden from Home feeds, `matchMuteWords` rules, expired words kept stored). Pending: content labels / labelers / adult-content prefs, muted words in threads/search/notifications, expiry & duration UI |
 | 13 | Lists, starter packs, feed discovery (`Feeds`, `ProfileList`, `StarterPack`) | yes | partly | pinned lists on Home `a04f658`; list page + profile Lists tab `71c35d0a4`; feed page (like / save / pin), Settings → Feeds (saved feeds and lists, suggested feeds) in the next commit. Pending: starter packs, creating / editing lists, adding people to lists, feed search, reordering saved feeds, list mute/block, own lists on Home picker, lists on profile of others' list membership |
@@ -247,6 +247,6 @@ history (`0989868`) for what isn't ported yet.
 - Tests: 4 deck tests in `App.test.tsx` (62 total); `Look.test.tsx --target gpui` also screenshots the deck, a column
   menu and the detail window.
 
-Not ported from the spike: the composer as its own window, image/video attach and paste in the composer (needs #10's
-binary `uploadBlob` body), "always open a new detail window", the debug strip, j/k across deck columns.
+Not ported from the spike: the composer as its own window, attaching by picker or drop (paste is done, #10), video,
+"always open a new detail window", the debug strip, j/k across deck columns.
 

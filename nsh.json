@@ -46,7 +46,11 @@
     "fs": {
       "read": [
         "${homeDir}/.local/state/omarchy",
-        "${homeDir}/.config/fontconfig"
+        "${homeDir}/.config/fontconfig",
+        "${homeDir}/Pictures",
+        "${homeDir}/Downloads",
+        "${homeDir}/Desktop",
+        "${homeDir}/Documents"
       ],
       "write": [
         "${dataDir}"

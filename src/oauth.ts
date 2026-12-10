@@ -497,7 +497,7 @@ export async function pdsRequest(
   s: OAuthSession,
   method: "GET" | "POST",
   url: string,
-  init: { headers?: Record<string, string>; body?: string } = {},
+  init: { headers?: Record<string, string>; body?: string | Uint8Array } = {},
 ): Promise<PdsResponse> {
   for (let attempt = 0; ; attempt++) {
     const res = await fetch(url, {

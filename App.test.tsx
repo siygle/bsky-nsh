@@ -393,12 +393,17 @@ type Handler = (q: URLSearchParams, body: any, r: Req) => unknown;
 
 /** A signed-in app against a PDS answering `handlers` by NSID (anything else: an empty page). */
 async function signedIn(handlers: Record<string, Handler>, opts: { platform?: "linux" | "android" | "ios"; storage?: Record<string, string> } = {}) {
-  const calls: { nsid: string; q: URLSearchParams; body: any }[] = [];
+  const calls: { nsid: string; q: URLSearchParams; body: any; headers: Record<string, string> }[] = [];
   const answer = (r: Req) => {
     const u = new URL(r.url);
     const nsid = u.pathname.slice("/xrpc/".length);
-    const body = r.body ? JSON.parse(r.body) : undefined;
-    calls.push({ nsid, q: u.searchParams, body });
+    let body: any;
+    try {
+      body = r.body ? JSON.parse(r.body) : undefined;
+    } catch {
+      body = r.body; // not JSON: an upload's bytes
+    }
+    calls.push({ nsid, q: u.searchParams, body, headers: r.headers } as never);
     const h = handlers[nsid];
     const out = h ? h(u.searchParams, body, r) : { feed: [], notifications: [], count: 0 };
     // A handler fails a call with `{ status, error }`.
@@ -1433,4 +1438,89 @@ test("a maximized window centers the sidebar and the column together", async () 
   await app.waitFor("text:Hello from post 1 #nsh");
   // Sidebar (244pt) and column (680pt) are 924pt together: they start at (1800 - 924) / 2 = 438, the tab 12pt inside.
   expect(Math.round(app.layout("label:Home")!.x)).toBe(450);
+});
+
+// ---- composer: pasted images, quotes ----
+
+const BLOB = { $type: "blob", ref: { $link: "bafkreiimage" }, mimeType: "image/png", size: 2313 };
+const posting = {
+  "app.bsky.feed.getTimeline": () => ({ feed: [postBy(bob, 1, "Quote me")] }),
+  "com.atproto.repo.uploadBlob": () => ({ blob: BLOB }),
+  "com.atproto.repo.createRecord": () => ({ uri: `at://${ALICE}/app.bsky.feed.post/new`, cid: "n" }),
+};
+
+test("composer: a pasted image is uploaded and posted as an images embed with its size", async () => {
+  const { app, called } = await signedIn(posting);
+  await app.waitFor("text:Quote me");
+  await app.press("label:New post");
+  await app.waitFor("id:composer-input");
+  await app.paste("id:composer-input", { files: ["testdata/pasted.png"] });
+  await app.waitFor("id:composer-images");
+  await app.type("id:composer-input", "with a picture");
+  await app.press("label:Post");
+  await app.waitUntil(() => called("com.atproto.repo.createRecord").length === 1);
+  const upload = called("com.atproto.repo.uploadBlob");
+  expect(upload).toHaveLength(1);
+  expect(hdr(upload[0] as never, "content-type")).toBe("image/png");
+  // The bytes as they are, not JSON (the stub reads the body as text: the PNG signature after its first byte).
+  expect(String(upload[0].body).slice(1, 4)).toBe("PNG");
+  expect(called("com.atproto.repo.createRecord")[0].body.record).toMatchObject({
+    text: "with a picture",
+    embed: { $type: "app.bsky.embed.images", images: [{ image: BLOB, alt: "", aspectRatio: { width: 40, height: 30 } }] },
+  });
+});
+
+test("composer: an image alone can be posted; a removed image isn't uploaded", async () => {
+  const { app, called } = await signedIn(posting);
+  await app.waitFor("text:Quote me");
+  await app.press("label:New post");
+  await app.waitFor("id:composer-input");
+  expect(app.enabled("label:Post")).toBe(false);
+  await app.paste("id:composer-input", { files: ["testdata/pasted.png", "testdata/pasted.png"] });
+  await app.waitUntil(() => app.count("label:Remove image") === 2);
+  await app.press("label:Remove image >> nth=0");
+  expect(app.enabled("label:Post")).toBe(true);
+  await app.press("label:Post");
+  await app.waitUntil(() => called("com.atproto.repo.createRecord").length === 1);
+  expect(called("com.atproto.repo.uploadBlob")).toHaveLength(1);
+  expect(called("com.atproto.repo.createRecord")[0].body.record.text).toBe("");
+});
+
+test("composer: only images are attached, and at most 4", async () => {
+  const { app } = await signedIn(posting);
+  await app.waitFor("text:Quote me");
+  await app.press("label:New post");
+  await app.waitFor("id:composer-input");
+  await app.paste("id:composer-input", { uris: ["file:///home/user/notes.txt"] });
+  await app.waitFor("id:composer-error");
+  expect(app.texts().join(" ")).toContain("notes.txt: only images can be attached");
+  const five = Array(5).fill("testdata/pasted.png");
+  await app.paste("id:composer-input", { files: five });
+  await app.waitUntil(() => app.texts().join(" ").includes("Up to 4 images per post"));
+  expect(app.count("label:Remove image")).toBe(4);
+});
+
+test("quote: posts the quoted post as a record embed, or with pasted images as recordWithMedia", async () => {
+  const { app, called } = await signedIn(posting);
+  await app.waitFor("text:Quote me");
+  const quoted = { uri: postBy(bob, 1).post.uri, cid: postBy(bob, 1).post.cid };
+  await app.press("label:Quote >> nth=0");
+  await app.waitFor("id:composer-input");
+  await app.type("id:composer-input", "just a quote");
+  await app.press("label:Post");
+  await app.waitUntil(() => called("com.atproto.repo.createRecord").length === 1);
+  expect(called("com.atproto.repo.createRecord")[0].body.record.embed).toEqual({ $type: "app.bsky.embed.record", record: quoted });
+
+  await app.press("label:Quote >> nth=0");
+  await app.waitFor("id:composer-input");
+  await app.paste("id:composer-input", { files: ["testdata/pasted.png"] });
+  await app.waitFor("id:composer-images");
+  await app.type("id:composer-input", "quote and picture");
+  await app.press("label:Post");
+  await app.waitUntil(() => called("com.atproto.repo.createRecord").length === 2);
+  expect(called("com.atproto.repo.createRecord")[1].body.record.embed).toMatchObject({
+    $type: "app.bsky.embed.recordWithMedia",
+    record: { $type: "app.bsky.embed.record", record: quoted },
+    media: { $type: "app.bsky.embed.images", images: [{ image: BLOB }] },
+  });
 });

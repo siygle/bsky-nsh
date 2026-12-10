@@ -72,7 +72,7 @@ Linux needs `webkitgtk-6.0` for `nsh run` (GTK). Without it, `nsh run --target g
 | Profile | header, follow, Posts / Replies / Media / Likes | ✓ |
 | Notifications | grouped likes/reposts/follows, replies/mentions/quotes as posts, unread badge | ✓ |
 | Search | posts and people, hashtags open a search | ✓ |
-| Composer | replies, quotes, 300-grapheme limit, mention/link/tag facets | ✓ (native `Dialog`, page sheet on iOS) |
+| Composer | replies, quotes, 300-grapheme limit, mention/link/tag facets, images | ✓ (native `Dialog`, page sheet on iOS); images by paste (Ctrl/⌘+V: image data, or image files copied in a file manager), up to 4, over 1 MB drawn smaller; quote + images posts as `recordWithMedia` |
 | Interactions | like, repost (optimistic) | ✓ |
 | Post menu | copy link/text, translate, delete | ✓ (action sheet) |
 | Bookmarks | save posts, Saved screen | ✓ |
@@ -91,8 +91,8 @@ Linux needs `webkitgtk-6.0` for `nsh run` (GTK). Without it, `nsh run --target g
 | Theme | ALF tokens, light/dark | `theme.json` (shadcn cssVars) with Bluesky colors, follows system dark mode |
 | Icons | SVG components | the same SVGs from `assets/icons/ui`, tinted natively |
 
-Not ported yet: DMs (chat.bsky), starter packs, list editing, feed search, content labels, image/video upload in the
-composer, video playback, push notifications, i18n (lingui), onboarding/signup.
+Not ported yet: DMs (chat.bsky), starter packs, list editing, feed search, content labels, picking images
+with a file picker, alt text, video upload, video playback, push notifications, i18n (lingui), onboarding/signup.
 
 ## Layout
 

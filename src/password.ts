@@ -117,7 +117,7 @@ export async function pdsRequest(
   s: PasswordSession,
   method: "GET" | "POST",
   url: string,
-  init: { headers?: Record<string, string>; body?: string } = {},
+  init: { headers?: Record<string, string>; body?: string | Uint8Array } = {},
 ): Promise<PdsResponse> {
   const res = await fetch(url, { method, headers: { ...init.headers, Authorization: `Bearer ${s.accessToken}` }, body: init.body });
   const text = await res.text();

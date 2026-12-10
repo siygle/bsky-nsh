@@ -152,3 +152,11 @@ export interface GeneratorView {
   likeCount?: number;
   viewer?: { like?: string };
 }
+
+/** A blob the PDS stored (`uploadBlob`), as a record refers to it. */
+export interface BlobRef {
+  $type: "blob";
+  ref: { $link: string };
+  mimeType: string;
+  size: number;
+}
