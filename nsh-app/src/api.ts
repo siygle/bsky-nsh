@@ -221,7 +221,9 @@ export async function completePastedCallback(text: string): Promise<boolean> {
   let q: URLSearchParams;
   try {
     const t = text.trim();
-    q = new URL(t.startsWith("?") ? `http://127.0.0.1/callback${t}` : t).searchParams;
+    // The pasted address itself must be the loopback callback (any port); only its query is kept.
+    if (!oauth.isCallback(t.startsWith("?") ? `${oauth.LOOPBACK_REDIRECT_URI}${t}` : t)) throw new Error();
+    q = new URL(t.startsWith("?") ? `${oauth.LOOPBACK_REDIRECT_URI}${t}` : t).searchParams;
   } catch {
     signInError.set("Paste the address the browser ended on (http://127.0.0.1/callback?…).");
     return false;
@@ -230,10 +232,13 @@ export async function completePastedCallback(text: string): Promise<boolean> {
     signInError.set("That isn't a sign-in link: it has no state.");
     return false;
   }
-  const url = `${oauth.LOOPBACK_REDIRECT_URI}?${q.toString()}`;
-  const ok = await handleCallback(url);
-  if (!ok && !signInError() && q.get("state") !== state) signInError.set("That sign-in link is from another attempt");
-  return ok;
+  // Another attempt's link leaves this sign-in waiting.
+  if (q.get("state") !== state) {
+    signInError.set("That sign-in link is from another attempt");
+    return false;
+  }
+  signInError.set(null);
+  return handleCallback(`${oauth.LOOPBACK_REDIRECT_URI}?${q.toString()}`);
 }
 
 export async function logout() {

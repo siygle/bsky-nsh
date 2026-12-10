@@ -1133,3 +1133,83 @@ test("Home: pinning a feed adds its tab without a restart", async () => {
   await app.press("label:Home");
   await app.waitFor("label:News");
 });
+
+// ---- OAuth localhost development client ----
+
+test("localhost client_id: http://localhost with no port or path, loopback redirect and scope as query", async () => {
+  const o = await import("./src/oauth");
+  expect(o.localhostClientId()).toBe(
+    "http://localhost?redirect_uri=http%3A%2F%2F127.0.0.1%2Fcallback&scope=atproto%20transition%3Ageneric",
+  );
+  const u = new URL(o.localhostClientId());
+  expect([u.protocol, u.hostname, u.port, u.pathname]).toEqual(["http:", "localhost", "", "/"]);
+  expect(u.searchParams.get("redirect_uri")).toBe("http://127.0.0.1/callback");
+});
+
+test("localhost client: sign in with a loopback callback pasted from the browser, same client on refresh", async () => {
+  const { routes, log } = oauthNetwork();
+  const o = await import("./src/oauth");
+  const app = await open("./App.tsx", {
+    network: routes as never,
+    platform: "linux",
+    storage: { "bsky.oauthClient": "localhost" },
+  });
+  await app.press("label:Profile");
+  await app.waitFor("text:Sign in to Bluesky");
+  await app.type("id:handle", "alice.test");
+  await app.press("label:Sign in with Bluesky");
+  await app.waitFor("id:pasted-callback");
+  const par = log.par[0];
+  expect(par).toMatchObject({ client_id: o.localhostClientId(), redirect_uri: "http://127.0.0.1/callback", scope: "atproto transition:generic" });
+
+  // The browser ends on the loopback address (a port may appear); the user pastes it.
+  const q = new URLSearchParams({ state: par.state, iss: AUTH, code: "code-1" }).toString();
+  await app.type("id:pasted-callback", `http://127.0.0.1:54321/callback?${q}`);
+  await app.press("label:Complete sign-in");
+  await app.waitUntil(() => !!app.storage()["bsky.session"]);
+  const tokenReq = log.token.at(-1)!;
+  expect(tokenReq).toMatchObject({ grant_type: "authorization_code", code: "code-1", redirect_uri: "http://127.0.0.1/callback", client_id: o.localhostClientId() });
+  const s = JSON.parse(app.storage()["bsky.session"]);
+  expect(s).toMatchObject({ did: ALICE, clientId: o.localhostClientId() });
+});
+
+test("localhost client: a pasted link from another attempt or a non-loopback address is refused", async () => {
+  const { routes, log } = oauthNetwork();
+  const app = await open("./App.tsx", { network: routes as never, platform: "linux", storage: { "bsky.oauthClient": "localhost" } });
+  await app.press("label:Profile");
+  await app.type("id:handle", "alice.test");
+  await app.press("label:Sign in with Bluesky");
+  await app.waitFor("id:pasted-callback");
+  const state = log.par[0].state;
+  await app.type("id:pasted-callback", `https://evil.test/callback?state=${state}&iss=${AUTH}&code=c`);
+  await app.press("label:Complete sign-in");
+  await app.waitFor("text:Paste the address the browser ended on (http://127.0.0.1/callback?…).");
+  await app.clear("id:pasted-callback");
+  await app.type("id:pasted-callback", `http://127.0.0.1/callback?state=other&iss=${AUTH}&code=c`);
+  await app.press("label:Complete sign-in");
+  await app.waitFor("text:That sign-in link is from another attempt");
+  expect(log.token).toHaveLength(0);
+  // The pending sign-in is still there for the right link.
+  expect(Object.keys(app.storage())).toContain(`bsky.oauth.pending.${state}`);
+});
+
+test("Settings: the sign-in client switch picks the localhost development client and keeps it", async () => {
+  const { routes, log } = oauthNetwork();
+  const o = await import("./src/oauth");
+  const app = await open("./App.tsx", { network: routes as never, platform: "linux" });
+  await app.press("label:Profile");
+  await app.press("label:Settings");
+  await app.waitFor("label:Sign-in client");
+  expect(app.shows("text:Production (hosted metadata)")).toBe(true);
+  app.onDialog((d) => (d.title === "Sign-in client" ? "Localhost development client" : null));
+  await app.press("label:Sign-in client");
+  await app.waitFor("text:Localhost development client");
+  expect(app.storage()["bsky.oauthClient"]).toBe("localhost");
+
+  // Back on the sign-in screen, the next sign-in uses the localhost client.
+  await app.back();
+  await app.type("id:handle", "alice.test");
+  await app.press("label:Sign in with Bluesky");
+  await app.waitFor("id:pasted-callback");
+  expect(log.par[0].client_id).toBe(o.localhostClientId());
+});
