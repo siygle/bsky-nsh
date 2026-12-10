@@ -5,14 +5,14 @@
 //  - elsewhere: the original Bluesky look.
 import { effect, Image, keymap, mount, platform, Text, UrlScheme, View, windowSize } from "nsh";
 import { Dialog, NavPage, NavStack } from "nsh/base";
-import { currentWindow, Window } from "nsh/desktop";
+import { Application, currentWindow, Window } from "nsh/desktop";
 import { Icon as TabIcon, TabBar } from "nsh/mobile";
 import * as api from "./src/api";
 import { Composer } from "./src/Composer";
 import { PageActive } from "./src/Feed";
 import { activeTarget, helpOpen, SHORTCUTS } from "./src/keys";
 import { isDesktop, isMaterial, isOmarchy, look, ripple } from "./src/look";
-import { followOmarchy } from "./src/omarchy";
+import { focusOnHyprland, followOmarchy } from "./src/omarchy";
 import { cycleHomeFeed } from "./src/screens/Home";
 import { Home } from "./src/screens/Home";
 import { loadLanguages } from "./src/languages";
@@ -347,6 +347,9 @@ function App() {
   loadColumns();
   // The deck follows the main window's width (the detail window has its own).
   const win = currentWindow();
+  // Launching the app while it runs (the launcher, its icon) reaches this instance as `reopen`; NSH brings nothing
+  // forward itself, so show the main window, which may be minimized or on another workspace.
+  if (isDesktop) Application.on("reopen", () => (win.focus(), focusOnHyprland()));
   effect(() => mainWidth.set(win.state()?.contentBounds.size.width ?? windowSize().width));
 
   return (

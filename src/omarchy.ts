@@ -1,7 +1,7 @@
 // Follows the Omarchy desktop: its palette (colors.toml), Hyprland's window rounding and the
 // desktop font, live. It reacts to events (inotify on Omarchy's state, Hyprland's event socket)
 // and never polls, as Omarchy asks of long-running programs.
-import { cleanup, platform, setTheme, type Theme } from "nsh";
+import { appInfo, cleanup, platform, setTheme, type Theme } from "nsh";
 import fs from "fs/promises";
 import os from "os";
 import process from "process";
@@ -235,5 +235,21 @@ export async function followOmarchy() {
     } catch (e) {
       console.warn("omarchy: no live rounding updates (socat)", e);
     }
+  }
+}
+
+/** Brings the app's window to the front on Hyprland. A second launch (the launcher) hands over to the running
+ *  app without the launcher's activation token, so a Wayland focus request only marks the window urgent there:
+ *  Hyprland itself has to focus it, switching to its workspace. */
+export async function focusOnHyprland() {
+  if (process.platform !== "linux" || !env().HYPRLAND_INSTANCE_SIGNATURE) return;
+  // Dots left unescaped: a backslash would need escaping in Lua but not for `focuswindow`, and they match themselves.
+  const cls = `class:^${appInfo().id ?? ""}$`;
+  try {
+    // Hyprland's Lua config takes Lua dispatchers; older ones the classic `focuswindow`.
+    const r = await process.run("hyprctl", ["dispatch", `hl.dsp.focus({ window = '${cls}' })`], { timeoutMs: 5000 });
+    if (r.code !== 0 || !/^ok/.test(r.stdout.trim())) await process.run("hyprctl", ["dispatch", "focuswindow", cls], { timeoutMs: 5000 });
+  } catch (e) {
+    console.warn("omarchy: hyprctl focus failed", e);
   }
 }
