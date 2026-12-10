@@ -29,7 +29,7 @@ import { Search } from "./src/screens/Search";
 import { Settings } from "./src/screens/Settings";
 import { Thread } from "./src/screens/Thread";
 import {
-  composer, loadAppearance, openComposer, pollUnread, pop, searchFocus, selectTab, showToast, stacks, tab, TABS, toast,
+  composer, loadAppearance, loadOAuthClient, openComposer, pollUnread, pop, searchFocus, selectTab, showToast, stacks, tab, TABS, toast,
   toggleLike, toggleRepost, unread, type Route, type Tab,
 } from "./src/state";
 import { tabSvgs } from "./src/tabIcons";
@@ -385,6 +385,8 @@ const onSettings = () => {
 function App() {
   followOmarchy();
   loadAppearance();
+  loadOAuthClient();
+  api.setBeforeSignIn(loadOAuthClient);
   loadLanguages();
   // The OAuth callback (io.github.siygle:/callback) comes back as a link; the launch link included.
   UrlScheme.on("open", ({ url }) => {

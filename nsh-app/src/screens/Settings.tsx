@@ -1,7 +1,7 @@
 import { appInfo, openUrl, platform, Text, View } from "nsh";
 import { AlertDialog } from "nsh/base";
 import * as api from "../api";
-import { appearance, pollUnread, push, setAppearance, stacks, tab, type Appearance } from "../state";
+import { appearance, oauthClient, pollUnread, push, setAppearance, setOAuthClient, stacks, tab, type Appearance } from "../state";
 import { Avatar } from "../ui";
 import { isOmarchy, look, pressCls, ripple } from "../look";
 
@@ -30,6 +30,21 @@ async function chooseAppearance() {
     ],
   });
   if (action && action in APPEARANCES) setAppearance(action as Appearance);
+}
+
+const OAUTH_CLIENTS = { production: "Production (hosted metadata)", localhost: "Localhost development client" } as const;
+
+async function chooseOAuthClient() {
+  const { action } = await AlertDialog.show({
+    title: "Sign-in client",
+    description: "Which OAuth client the next sign-in uses. The localhost development client needs the sign-in link pasted back from the browser.",
+    presentation: "actionSheet",
+    actions: [
+      ...(Object.keys(OAUTH_CLIENTS) as (keyof typeof OAUTH_CLIENTS)[]).map((id) => ({ label: OAUTH_CLIENTS[id], id })),
+      { label: "Cancel", role: "cancel" as const, id: "cancel" },
+    ],
+  });
+  if (action && action in OAUTH_CLIENTS) setOAuthClient(action as keyof typeof OAUTH_CLIENTS);
 }
 
 export function Settings() {
@@ -64,6 +79,9 @@ export function Settings() {
         <Row label="Appearance" detail={APPEARANCES[appearance()]} onPress={chooseAppearance} />
       </If>
       <Row label="Languages" onPress={() => push({ name: "languages" })} />
+      <If when={!api.session()}>
+        <Row label="Sign-in client" detail={OAUTH_CLIENTS[oauthClient()]} onPress={chooseOAuthClient} />
+      </If>
       <If when={api.session()}>
         <Row label="Saved posts" onPress={() => push({ name: "saved" })} />
         <Row label="Following feed preferences" onPress={() => push({ name: "feedPrefs" })} />

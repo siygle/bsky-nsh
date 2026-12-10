@@ -168,8 +168,15 @@ async function prunePending() {
 
 /** Starts a sign-in (`input`: a handle, DID, server URL, or empty for bsky.social) and keeps it for the callback.
  *  Returns the URL of the server's sign-in page, for the browser. */
+/** Waited for before a sign-in starts: the stored OAuth client choice (`state.ts`, set by the app at start). */
+let beforeSignIn: () => Promise<void> = async () => {};
+export function setBeforeSignIn(fn: () => Promise<void>) {
+  beforeSignIn = fn;
+}
+
 export async function startSignIn(input: string): Promise<string> {
   signInError.set(null);
+  await beforeSignIn();
   const pending = await oauth.beginSignIn(input);
   await Storage.setItem(pendingKey(pending.state), JSON.stringify(pending));
   waitingFor.set(pending.state);
@@ -204,6 +211,29 @@ export async function handleCallback(url: string): Promise<boolean> {
     signInError.set((e as Error).message);
     return false;
   }
+}
+
+/** The localhost development client: the browser ends on a loopback address nothing serves, so the user pastes
+ *  the address (or just its query) here. Only the sign-in this app is waiting for is accepted. */
+export async function completePastedCallback(text: string): Promise<boolean> {
+  const state = waitingFor();
+  if (!state || !oauth.isLoopbackClient()) return false;
+  let q: URLSearchParams;
+  try {
+    const t = text.trim();
+    q = new URL(t.startsWith("?") ? `http://127.0.0.1/callback${t}` : t).searchParams;
+  } catch {
+    signInError.set("Paste the address the browser ended on (http://127.0.0.1/callback?…).");
+    return false;
+  }
+  if (!q.get("state")) {
+    signInError.set("That isn't a sign-in link: it has no state.");
+    return false;
+  }
+  const url = `${oauth.LOOPBACK_REDIRECT_URI}?${q.toString()}`;
+  const ok = await handleCallback(url);
+  if (!ok && !signInError() && q.get("state") !== state) signInError.set("That sign-in link is from another attempt");
+  return ok;
 }
 
 export async function logout() {

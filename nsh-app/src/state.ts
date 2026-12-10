@@ -2,6 +2,7 @@
 import { setColorScheme, signal, Storage } from "nsh";
 import { createNavStack, type NavStackState } from "nsh/base";
 import * as api from "./api";
+import * as oauth from "./oauth";
 import type * as T from "./types";
 
 export type Route =
@@ -197,4 +198,27 @@ export function setAppearance(v: Appearance, save = true) {
   appearance.set(v);
   setColorScheme(v);
   if (save) Storage.setItem(APPEARANCE_KEY, v).catch(() => {});
+}
+
+// ---- OAuth client: production (default) or the localhost development client ----
+
+const OAUTH_CLIENT_KEY = "bsky.oauthClient";
+export const oauthClient = signal<oauth.OAuthClientKind>("production");
+
+let oauthClientLoaded: Promise<void> | null = null;
+/** Reads the stored choice once; a sign-in waits for it so it uses the client the user picked. */
+export function loadOAuthClient(): Promise<void> {
+  oauthClientLoaded ??= readOAuthClient();
+  return oauthClientLoaded;
+}
+
+async function readOAuthClient() {
+  const v = await Storage.getItem(OAUTH_CLIENT_KEY).catch(() => null);
+  if (v === "localhost") setOAuthClient("localhost", false);
+}
+
+export function setOAuthClient(kind: oauth.OAuthClientKind, save = true) {
+  oauthClient.set(kind);
+  oauth.setOAuthClient(kind);
+  if (save) Storage.setItem(OAUTH_CLIENT_KEY, kind).catch(() => {});
 }

@@ -3,12 +3,42 @@
 // with server nonces, the custom-scheme callback, token refresh and revocation.
 // No password ever reaches the app: the user signs in on their server's page in the browser.
 
-export const CLIENT_ID = "https://siygle.github.io/bsky-nsh/oauth-client-metadata.json";
+/** Production: the client metadata hosted on GitHub Pages (branch `gh-pages`). If another host is used later,
+ *  change this URL, `CALLBACK_SCHEME` and `oauth/oauth-client-metadata.json` together. */
+export const PRODUCTION_CLIENT_ID = "https://siygle.github.io/bsky-nsh/oauth-client-metadata.json";
+export type OAuthClientKind = "production" | "localhost";
+/** The one switch for the OAuth client. `"production"` (default): `PRODUCTION_CLIENT_ID` with the custom-scheme
+ *  callback. `"localhost"`: the spec's localhost development client, whose client_id carries its redirect and
+ *  scope, so no metadata is fetched; its loopback callback reaches no app, so the user pastes it (see Login). */
+const DEFAULT_OAUTH_CLIENT: OAuthClientKind = "production";
+export let OAUTH_CLIENT: OAuthClientKind = DEFAULT_OAUTH_CLIENT;
+export function setOAuthClient(kind: OAuthClientKind) {
+  OAUTH_CLIENT = kind;
+}
 /** A native client's scheme is its client_id's host, reversed (siygle.github.io). */
 export const CALLBACK_SCHEME = "io.github.siygle";
 export const REDIRECT_URI = `${CALLBACK_SCHEME}:/callback`;
 /** `transition:generic` is what an app password allowed (no DMs, no account settings). */
 export const SCOPE = "atproto transition:generic";
+/** The localhost client's redirect: a loopback IP (never `localhost`), no port (ports aren't matched), a path. */
+export const LOOPBACK_REDIRECT_URI = "http://127.0.0.1/callback";
+/** `http://localhost?redirect_uri=<loopback>&scope=<scopes>`, as the spec's "Localhost Client Development" builds it. */
+export const localhostClientId = (redirect = LOOPBACK_REDIRECT_URI, scope = SCOPE) =>
+  `http://localhost?${new URLSearchParams({ redirect_uri: redirect, scope }).toString().replace(/\+/g, "%20")}`;
+
+export interface ClientConfig {
+  clientId: string;
+  redirectUri: string;
+  /** Where the callback comes from: the OS (custom scheme) or the user pasting the browser's address (loopback). */
+  callback: "scheme" | "paste";
+}
+/** Sessions and sign-ins from before the localhost client carry no client: they used this one. */
+const LEGACY_CLIENT_ID = PRODUCTION_CLIENT_ID;
+
+export const PRODUCTION_CLIENT: ClientConfig = { clientId: PRODUCTION_CLIENT_ID, redirectUri: REDIRECT_URI, callback: "scheme" };
+export const LOCALHOST_CLIENT: ClientConfig = { clientId: localhostClientId(), redirectUri: LOOPBACK_REDIRECT_URI, callback: "paste" };
+export const isLoopbackClient = () => clientConfig().callback === "paste";
+export const clientConfig = (): ClientConfig => (OAUTH_CLIENT === "localhost" ? LOCALHOST_CLIENT : PRODUCTION_CLIENT);
 export const DEFAULT_SERVER = "https://bsky.social";
 const PUBLIC_APPVIEW = "https://public.api.bsky.app";
 const PLC_DIRECTORY = "https://plc.directory";
@@ -42,6 +72,8 @@ export interface OAuthSession {
   dpop: DpopKey;
   asNonce?: string;
   pdsNonce?: string;
+  /** The client the session was issued to; absent for sessions from before (the custom-scheme client). */
+  clientId?: string;
 }
 
 export interface PendingSignIn {
@@ -56,6 +88,9 @@ export interface PendingSignIn {
   dpop: DpopKey;
   asNonce?: string;
   createdAt: number;
+  /** The client this sign-in used (the exchange must use the same client_id and redirect_uri). */
+  clientId?: string;
+  redirectUri?: string;
 }
 
 interface TokenResponse {
@@ -292,14 +327,15 @@ export async function beginSignIn(input: string): Promise<PendingSignIn> {
   }
 
   const meta = await authServerMetadata(issuer);
+  const client = clientConfig();
   const dpop = await newDpopKey();
   const verifier = randomString(32);
   const state = randomString(16);
   const nonce: { value?: string } = {};
   const params: Record<string, string> = {
-    client_id: CLIENT_ID,
+    client_id: client.clientId,
     response_type: "code",
-    redirect_uri: REDIRECT_URI,
+    redirect_uri: client.redirectUri,
     scope: SCOPE,
     state,
     code_challenge: await sha256b64url(verifier),
@@ -316,17 +352,28 @@ export async function beginSignIn(input: string): Promise<PendingSignIn> {
     did,
     tokenEndpoint: meta.token_endpoint,
     revocationEndpoint: meta.revocation_endpoint,
-    authorizeUrl: `${meta.authorization_endpoint}?client_id=${encodeURIComponent(CLIENT_ID)}&request_uri=${encodeURIComponent(par.request_uri)}`,
+    authorizeUrl: `${meta.authorization_endpoint}?client_id=${encodeURIComponent(client.clientId)}&request_uri=${encodeURIComponent(par.request_uri)}`,
+    clientId: client.clientId,
+    redirectUri: client.redirectUri,
     dpop,
     asNonce: nonce.value,
     createdAt: Date.now(),
   };
 }
 
+/** Whether a link is a sign-in callback: the custom-scheme redirect, or (localhost client) a loopback URL
+ *  whose path is the redirect's, whatever its port. */
 export function isCallback(url: string) {
-  return url.toLowerCase().startsWith(`${CALLBACK_SCHEME}:`);
+  if (url.toLowerCase().startsWith(`${CALLBACK_SCHEME}:`)) return true;
+  try {
+    const u = new URL(url);
+    return u.protocol === "http:" && isLoopback(u.hostname) && u.pathname === new URL(LOOPBACK_REDIRECT_URI).pathname;
+  } catch {
+    return false;
+  }
 }
 
+const isLoopback = (host: string) => host === "127.0.0.1" || host === "[::1]";
 /** The state a callback link carries, to find its sign-in. */
 export function callbackState(url: string): string | null {
   try {
@@ -348,7 +395,14 @@ export async function finishSignIn(pending: PendingSignIn, url: string): Promise
   let q: URLSearchParams;
   try {
     const u = new URL(url);
-    if (`${u.protocol}${u.pathname}` !== REDIRECT_URI) throw new Error();
+    const redirect = pending.redirectUri ?? REDIRECT_URI;
+    if (redirect === REDIRECT_URI) {
+      if (`${u.protocol}${u.pathname}` !== REDIRECT_URI) throw new Error();
+    } else {
+      // Loopback: scheme, host and path must match the registered redirect; the port may differ.
+      const r = new URL(redirect);
+      if (u.protocol !== r.protocol || !isLoopback(u.hostname) || u.hostname !== r.hostname || u.pathname !== r.pathname) throw new Error();
+    }
     q = u.searchParams;
   } catch {
     throw new OAuthError("callback", "That isn't a sign-in link");
@@ -363,7 +417,7 @@ export async function finishSignIn(pending: PendingSignIn, url: string): Promise
   const nonce = { value: pending.asNonce };
   const t = await asPost<TokenResponse>(
     pending.tokenEndpoint,
-    { grant_type: "authorization_code", code, redirect_uri: REDIRECT_URI, code_verifier: pending.verifier, client_id: CLIENT_ID },
+    { grant_type: "authorization_code", code, redirect_uri: pending.redirectUri ?? REDIRECT_URI, code_verifier: pending.verifier, client_id: pending.clientId ?? LEGACY_CLIENT_ID },
     pending.dpop,
     nonce,
   );
@@ -390,6 +444,7 @@ export async function finishSignIn(pending: PendingSignIn, url: string): Promise
     scope: t.scope,
     dpop: pending.dpop,
     asNonce: nonce.value,
+    clientId: pending.clientId,
   };
 }
 
@@ -399,7 +454,7 @@ export async function refreshSession(s: OAuthSession): Promise<OAuthSession> {
   const nonce = { value: s.asNonce };
   const t = await asPost<TokenResponse>(
     s.tokenEndpoint,
-    { grant_type: "refresh_token", refresh_token: s.refreshToken, client_id: CLIENT_ID },
+    { grant_type: "refresh_token", refresh_token: s.refreshToken, client_id: s.clientId ?? LEGACY_CLIENT_ID },
     s.dpop,
     nonce,
   );
@@ -417,7 +472,7 @@ export async function refreshSession(s: OAuthSession): Promise<OAuthSession> {
 
 export async function revoke(s: OAuthSession) {
   if (!s.revocationEndpoint || !s.refreshToken) return;
-  await asPost(s.revocationEndpoint, { token: s.refreshToken, client_id: CLIENT_ID }, s.dpop, { value: s.asNonce }).catch(() => {});
+  await asPost(s.revocationEndpoint, { token: s.refreshToken, client_id: s.clientId ?? LEGACY_CLIENT_ID }, s.dpop, { value: s.asNonce }).catch(() => {});
 }
 
 /** An errors that ends the session: the server no longer honors its tokens. */

@@ -1,7 +1,7 @@
-import { Image, openUrl, signal, Text, View } from "nsh";
+import { Clipboard, Image, openUrl, signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
 import * as api from "../api";
-import { push } from "../state";
+import { oauthClient, push } from "../state";
 import { PrimaryButton } from "../ui";
 import { fieldCls } from "../look";
 import logo from "../../assets/logo.png";
@@ -29,6 +29,16 @@ export function Login() {
     } finally {
       busy.set(false);
     }
+  };
+
+  const pasted = signal("");
+  const complete = async () => {
+    localError.set(null);
+    await api.completePastedCallback(pasted());
+  };
+  const paste = async () => {
+    const text = await Clipboard.readText().catch(() => "");
+    if (text) pasted.set(text.trim());
   };
 
   const cancel = () => {
@@ -74,6 +84,31 @@ export function Login() {
         >
           <View class="items-center gap-4">
             <Text class="text-base text-foreground">Waiting for your browser…</Text>
+            <If when={oauthClient() === "localhost"}>
+              <View class="w-full gap-2">
+                <Text class="text-sm text-muted-foreground">
+                  Localhost development client: the browser ends on a page that can't load (http://127.0.0.1/callback?…). Copy that
+                  address from the address bar and paste it here.
+                </Text>
+                <Input
+                  class={field()}
+                  placeholder="http://127.0.0.1/callback?code=…&state=…"
+                  value={pasted()}
+                  onChange={({ value }) => pasted.set(value)}
+                  onSubmit={complete}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  testID="pasted-callback"
+                />
+                <View class="flex-row justify-center gap-2">
+                  <PrimaryButton small variant="outline" label="Paste" onPress={paste} />
+                  <PrimaryButton small label="Complete sign-in" disabled={!pasted().trim()} onPress={complete} />
+                </View>
+                <If when={error()}>
+                  <Text class="text-sm text-destructive">{error()}</Text>
+                </If>
+              </View>
+            </If>
             <PrimaryButton variant="secondary" label="Cancel" onPress={cancel} />
           </View>
         </If>
