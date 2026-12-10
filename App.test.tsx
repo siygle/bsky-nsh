@@ -1427,3 +1427,10 @@ test("deck: a narrow window shows the classic layout and keeps the choice; phone
   await phone.waitFor("text:Hello from post 1 #nsh");
   expect(phone.shows("id:deck")).toBe(false);
 });
+
+test("a maximized window centers the sidebar and the column together", async () => {
+  const app = await open("./App.tsx", { network, platform: "linux", width: 1800, height: 1000 });
+  await app.waitFor("text:Hello from post 1 #nsh");
+  // Sidebar (244pt) and column (680pt) are 924pt together: they start at (1800 - 924) / 2 = 438, the tab 12pt inside.
+  expect(Math.round(app.layout("label:Home")!.x)).toBe(450);
+});

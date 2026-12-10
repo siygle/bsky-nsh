@@ -350,7 +350,9 @@ function App() {
   effect(() => mainWidth.set(win.state()?.contentBounds.size.width ?? windowSize().width));
 
   return (
-    <View class="flex-1 flex-row bg-background" testID={`look-${look()}`}>
+    // Wide windows center the sidebar and the 680pt column together, as Bluesky's web app does, so a maximized
+    // window doesn't leave the whole right side empty.
+    <View class="flex-1 flex-row bg-background" classList={{ "justify-center": wide() && !deckMode() }} testID={`look-${look()}`}>
       <If when={deckMode()}>
         <If when={api.sessionReady()}>
           <Deck />
