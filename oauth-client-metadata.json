@@ -1,0 +1,12 @@
+{
+  "client_id": "https://siygle.github.io/bsky-nsh/oauth-client-metadata.json",
+  "client_name": "Bluesky NSH",
+  "client_uri": "https://siygle.github.io/bsky-nsh/",
+  "application_type": "native",
+  "grant_types": ["authorization_code", "refresh_token"],
+  "response_types": ["code"],
+  "scope": "atproto transition:generic",
+  "redirect_uris": ["io.github.siygle:/callback"],
+  "token_endpoint_auth_method": "none",
+  "dpop_bound_access_tokens": true
+}
