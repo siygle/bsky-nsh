@@ -1,4 +1,4 @@
-import { appInfo, openUrl, platform, Text, View } from "nsh";
+import { appInfo, openUrl, platform, Scroll, Text, View } from "nsh";
 import { AlertDialog } from "nsh/base";
 import * as api from "../api";
 import { appearance, oauthClient, pollUnread, push, setAppearance, setOAuthClient, stacks, tab, type Appearance } from "../state";
@@ -63,7 +63,7 @@ export function Settings() {
     tab.set("home");
   };
   return (
-    <View class="flex-1 bg-background">
+    <Scroll class="flex-1 bg-background" testID="settings">
       <If when={api.session()}>
         {(s) => (
           <View class="flex-row items-center gap-3 border-b border-border p-4">
@@ -98,6 +98,6 @@ export function Settings() {
       <If when={api.session()}>
         <Row label="Sign out" destructive onPress={signOut} />
       </If>
-    </View>
+    </Scroll>
   );
 }

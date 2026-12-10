@@ -3,6 +3,7 @@
 // Signed in, requests go to the account's PDS with a DPoP-bound OAuth token (src/oauth.ts).
 import { signal, Storage } from "nsh";
 import * as oauth from "./oauth";
+import * as password from "./password";
 import { contentLanguages, postLanguage, preferredLanguageOnly } from "./languages";
 import type * as T from "./types";
 
@@ -14,7 +15,8 @@ const PENDING_PREFIX = "bsky.oauth.pending.";
 /** How long a sign-in waits for its callback. */
 export const PENDING_TTL_MS = 10 * 60 * 1000;
 
-export const session = signal<oauth.OAuthSession | null>(null);
+export type Session = oauth.OAuthSession | password.PasswordSession;
+export const session = signal<Session | null>(null);
 export const sessionReady = signal(false);
 
 export class XrpcError extends Error {
@@ -23,11 +25,17 @@ export class XrpcError extends Error {
   }
 }
 
-/** Only an OAuth session restores; an app-password session from before (it has `accessJwt`) is discarded. */
+/** OAuth and App Password sessions restore; an old app-password session (it has `accessJwt`) is discarded. */
 function isOAuthSession(v: unknown): v is oauth.OAuthSession {
   const s = v as Partial<oauth.OAuthSession> & { accessJwt?: unknown } | null;
   return !!s && typeof s === "object" && !("accessJwt" in s) && typeof s.did === "string" && typeof s.pds === "string" &&
     typeof s.accessToken === "string" && typeof s.tokenEndpoint === "string" && !!s.dpop?.priv && !!s.dpop?.pub;
+}
+
+function isPasswordSession(v: unknown): v is password.PasswordSession {
+  const s = v as Partial<password.PasswordSession> | null;
+  return !!s && typeof s === "object" && s.kind === "password" && typeof s.did === "string" && typeof s.pds === "string" &&
+    typeof s.accessToken === "string" && typeof s.refreshToken === "string";
 }
 
 let restored: Promise<void> | null = null;
@@ -37,7 +45,7 @@ export function restoreSession() {
       const raw = await Storage.getItem(SESSION_KEY);
       if (raw) {
         const s = JSON.parse(raw);
-        if (isOAuthSession(s)) session.set(s);
+        if (isOAuthSession(s) || isPasswordSession(s)) session.set(s);
         else await Storage.removeItem(SESSION_KEY);
       }
     } catch {
@@ -50,7 +58,7 @@ export function restoreSession() {
   return restored;
 }
 
-async function saveSession(s: oauth.OAuthSession | null) {
+async function saveSession(s: Session | null) {
   session.set(s);
   if (s) await Storage.setItem(SESSION_KEY, JSON.stringify(s));
   else await Storage.removeItem(SESSION_KEY);
@@ -93,9 +101,15 @@ async function publicCall<R>(method: "GET" | "POST", nsid: string, opts: CallOpt
 }
 
 /** One signed-in call to the session's PDS; keeps the nonce the PDS hands out. */
-async function pdsCall(s: oauth.OAuthSession, method: "GET" | "POST", nsid: string, opts: CallOpts) {
+async function pdsCall(s: Session, method: "GET" | "POST", nsid: string, opts: CallOpts) {
   const headers: Record<string, string> = { Accept: "application/json", ...opts.headers };
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+  if (s.kind === "password") {
+    return password.pdsRequest(s, method, `${s.pds}/xrpc/${nsid}${qs(opts.params)}`, {
+      headers,
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    });
+  }
   const nonce = s.pdsNonce;
   const res = await oauth.pdsRequest(s, method, `${s.pds}/xrpc/${nsid}${qs(opts.params)}`, {
     headers,
@@ -113,8 +127,7 @@ async function refresh(stale: string) {
   if (!s) throw new XrpcError(401, "AuthRequired", "Not signed in");
   if (refreshing) return refreshing;
   if (s.accessToken !== stale) return;
-  refreshing = oauth
-    .refreshSession(s)
+  refreshing = (s.kind === "password" ? password.refreshSession(s) : oauth.refreshSession(s))
     .then((next) => saveSession(next))
     .catch(async (e) => {
       if (oauth.endsSession(e)) await saveSession(null);
@@ -213,6 +226,22 @@ export async function handleCallback(url: string): Promise<boolean> {
   }
 }
 
+/** App Password sign-in. Resolves to true when signed in. `needsCode` is set when the account wants the code it
+ *  emailed: call again with it. */
+export const needsCode = signal(false);
+export async function signInWithPassword(identifier: string, appPassword: string, code?: string): Promise<boolean> {
+  signInError.set(null);
+  try {
+    await saveSession(await password.createSession(identifier, appPassword, code));
+    needsCode.set(false);
+    return true;
+  } catch (e) {
+    if (e instanceof oauth.OAuthError && e.code === "AuthFactorTokenRequired") needsCode.set(true);
+    signInError.set((e as Error).message);
+    return false;
+  }
+}
+
 /** The localhost development client: the browser ends on a loopback address nothing serves, so the user pastes
  *  the address (or just its query) here. Only the sign-in this app is waiting for is accepted. */
 export async function completePastedCallback(text: string): Promise<boolean> {
@@ -243,7 +272,7 @@ export async function completePastedCallback(text: string): Promise<boolean> {
 
 export async function logout() {
   const s = session();
-  if (s) oauth.revoke(s).catch(() => {});
+  if (s) (s.kind === "password" ? password.deleteSession(s) : oauth.revoke(s)).catch(() => {});
   await saveSession(null);
 }
 

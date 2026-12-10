@@ -1213,3 +1213,141 @@ test("Settings: the sign-in client switch picks the localhost development client
   await app.waitFor("id:pasted-callback");
   expect(log.par[0].client_id).toBe(o.localhostClientId());
 });
+
+// ---- App Password sign-in ----
+
+/** An account alice.test on pds.test that takes an App Password (bearer tokens), with the PDS answering bearer calls. */
+function passwordNetwork(opts: { code?: boolean; wrongPassword?: boolean } = {}) {
+  const { routes } = oauthNetwork();
+  const log = { create: [] as any[], refresh: [] as Req[], deleted: [] as Req[], pds: [] as Req[] };
+  const out = {
+    ...routes,
+    [`POST ${PDS}/xrpc/com.atproto.server.createSession`]: (r: Req) => {
+      const body = JSON.parse(r.body!);
+      log.create.push(body);
+      if (opts.wrongPassword) return { status: 401, body: { error: "AuthenticationRequired", message: "Invalid identifier or password" } };
+      if (opts.code && !body.authFactorToken) return { status: 401, body: { error: "AuthFactorTokenRequired", message: "A sign in code has been sent to your email address" } };
+      return { status: 200, body: { accessJwt: "acc-1", refreshJwt: "ref-1", did: ALICE, handle: "alice.test" } };
+    },
+    [`POST ${PDS}/xrpc/com.atproto.server.refreshSession`]: (r: Req) => {
+      log.refresh.push(r);
+      return hdr(r, "Authorization") === "Bearer ref-1"
+        ? { status: 200, body: { accessJwt: "acc-2", refreshJwt: "ref-2", did: ALICE, handle: "alice.test" } }
+        : { status: 400, body: { error: "ExpiredToken", message: "Token has expired" } };
+    },
+    [`POST ${PDS}/xrpc/com.atproto.server.deleteSession`]: (r: Req) => {
+      log.deleted.push(r);
+      return { status: 200, body: {} };
+    },
+    [`GET ${PDS}/xrpc/*`]: (r: Req) => {
+      log.pds.push(r);
+      if (hdr(r, "Authorization") === "Bearer acc-old") return { status: 400, body: { error: "ExpiredToken", message: "Token has expired" } };
+      const nsid = new URL(r.url).pathname.slice("/xrpc/".length);
+      if (nsid === "app.bsky.notification.getUnreadCount") return { status: 200, body: { count: 2 } };
+      if (nsid === "app.bsky.actor.getProfile") return { status: 200, body: { did: ALICE, handle: "alice.test", displayName: "Alice" } };
+      return { status: 200, body: { feed: [], notifications: [] } };
+    },
+  };
+  return { routes: out, log };
+}
+
+const toPasswordForm = async (app: Awaited<ReturnType<typeof open>>) => {
+  await app.press("label:Profile");
+  await app.waitFor("text:Sign in to Bluesky");
+  await app.press("label:App Password");
+  await app.waitFor("id:app-password");
+};
+
+test("App Password: createSession at the account's PDS, bearer calls, the session kept as kind password", async () => {
+  const { routes, log } = passwordNetwork();
+  const app = await open("./App.tsx", { network: routes as never, platform: "linux" });
+  await toPasswordForm(app);
+  expect(app.shows("text:bsky.app/settings/app-passwords")).toBe(true);
+  await app.type("id:identifier", "@Alice.test");
+  await app.type("id:app-password", "abcd-efgh-ijkl-mnop");
+  await app.press("label:Sign in");
+  await app.waitUntil(() => !!app.storage()["bsky.session"]);
+  expect(log.create[0]).toEqual({ identifier: "Alice.test", password: "abcd-efgh-ijkl-mnop" });
+  expect(JSON.parse(app.storage()["bsky.session"])).toMatchObject({ kind: "password", did: ALICE, handle: "alice.test", pds: PDS, accessToken: "acc-1", refreshToken: "ref-1" });
+  await app.waitFor("text:Signed in as @alice.test");
+  await app.waitUntil(() => log.pds.some((r) => hdr(r, "Authorization") === "Bearer acc-1"));
+  expect(log.pds.every((r) => !hdr(r, "DPoP"))).toBe(true);
+});
+
+test("App Password: an account with email 2FA asks for the code and sends it", async () => {
+  const { routes, log } = passwordNetwork({ code: true });
+  const app = await open("./App.tsx", { network: routes as never, platform: "linux" });
+  await toPasswordForm(app);
+  await app.type("id:identifier", "alice.test");
+  await app.type("id:app-password", "abcd-efgh-ijkl-mnop");
+  await app.press("label:Sign in");
+  await app.waitFor("id:email-code");
+  await app.waitFor("text:Enter the code we emailed you");
+  expect(app.storage()["bsky.session"]).toBeUndefined();
+  await app.type("id:email-code", "ABCDE-12345");
+  await app.press("label:Sign in");
+  await app.waitUntil(() => !!app.storage()["bsky.session"]);
+  expect(log.create[1]).toMatchObject({ identifier: "alice.test", authFactorToken: "ABCDE-12345" });
+});
+
+test("App Password: a wrong password shows an error and signs nothing in", async () => {
+  const { routes } = passwordNetwork({ wrongPassword: true });
+  const app = await open("./App.tsx", { network: routes as never, platform: "linux" });
+  await toPasswordForm(app);
+  await app.type("id:identifier", "alice.test");
+  await app.type("id:app-password", "nope");
+  await app.press("label:Sign in");
+  await app.waitFor("text:Wrong handle or App Password");
+  expect(app.storage()["bsky.session"]).toBeUndefined();
+});
+
+test("App Password: an email address signs in at the bsky.social entryway", async () => {
+  const seen: string[] = [];
+  const { routes } = passwordNetwork();
+  const app = await open("./App.tsx", {
+    network: {
+      ...routes,
+      "POST https://bsky.social/xrpc/com.atproto.server.createSession": (r: Req) => {
+        seen.push(JSON.parse(r.body!).identifier);
+        return { status: 200, body: { accessJwt: "acc-1", refreshJwt: "ref-1", did: ALICE, handle: "alice.test" } };
+      },
+    } as never,
+    platform: "linux",
+  });
+  await toPasswordForm(app);
+  await app.type("id:identifier", "alice@example.com");
+  await app.type("id:app-password", "abcd-efgh-ijkl-mnop");
+  await app.press("label:Sign in");
+  await app.waitUntil(() => !!app.storage()["bsky.session"]);
+  expect(seen).toEqual(["alice@example.com"]);
+  // The calls then go to the account's PDS, found from its DID.
+  expect(JSON.parse(app.storage()["bsky.session"]).pds).toBe(PDS);
+});
+
+test("App Password: an expired access token is refreshed once with the refresh token and the call retried", async () => {
+  const { routes, log } = passwordNetwork();
+  const stored = JSON.stringify({ kind: "password", did: ALICE, handle: "alice.test", pds: PDS, service: PDS, accessToken: "acc-old", refreshToken: "ref-1" });
+  const app = await open("./App.tsx", { network: routes as never, platform: "linux", storage: { "bsky.session": stored } });
+  await app.waitUntil(() => JSON.parse(app.storage()["bsky.session"] ?? "{}").accessToken === "acc-2");
+  expect(log.refresh.length).toBe(1);
+  expect(hdr(log.refresh[0], "Authorization")).toBe("Bearer ref-1");
+  expect(JSON.parse(app.storage()["bsky.session"]).refreshToken).toBe("ref-2");
+  await app.waitUntil(() => log.pds.some((r) => hdr(r, "Authorization") === "Bearer acc-2"));
+});
+
+test("App Password: a refused refresh signs out; sign out calls deleteSession", async () => {
+  const { routes, log } = passwordNetwork();
+  const dead = JSON.stringify({ kind: "password", did: ALICE, handle: "alice.test", pds: PDS, service: PDS, accessToken: "acc-old", refreshToken: "ref-dead" });
+  const a = await open("./App.tsx", { network: routes as never, platform: "linux", storage: { "bsky.session": dead } });
+  await a.waitUntil(() => a.storage()["bsky.session"] === undefined);
+
+  const live = JSON.stringify({ kind: "password", did: ALICE, handle: "alice.test", pds: PDS, service: PDS, accessToken: "acc-1", refreshToken: "ref-1" });
+  const b = await open("./App.tsx", { network: routes as never, platform: "linux", storage: { "bsky.session": live } });
+  b.onDialog((d) => (d.title === "Sign out?" ? "Sign out" : null));
+  await b.press("label:Profile");
+  await b.press("label:Settings");
+  await b.press("label:Sign out");
+  await b.waitUntil(() => b.storage()["bsky.session"] === undefined);
+  await b.waitUntil(() => log.deleted.length === 1);
+  expect(hdr(log.deleted[0], "Authorization")).toBe("Bearer ref-1");
+});

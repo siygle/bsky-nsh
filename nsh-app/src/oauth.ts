@@ -58,6 +58,8 @@ export interface DpopKey {
 }
 
 export interface OAuthSession {
+  /** Absent on sessions from before App Password sign-in: OAuth. */
+  kind?: "oauth";
   did: string;
   handle: string;
   /** The account's PDS (the resource server). */

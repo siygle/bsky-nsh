@@ -211,3 +211,22 @@ Notes from migrating 13 (partial, lists and feeds):
   reload. Feed items get a random 13-char id like the official app's TID.
 - Profile tabs now share one pager of posts and lists (`ProfileItem`); the Lists tab shows for every profile.
 - `nsh test App.test.tsx`: 48 tests.
+
+App Password sign-in (alongside OAuth):
+- The sign-in page has a segmented switch `OAuth | App Password` (OAuth by default; `mode` in `Login.tsx`). OAuth mode is
+  unchanged, including the production / localhost client switch in Settings. App Password mode: handle or email + App
+  Password (masked), a hint to use an App Password rather than the main password with a link to
+  bsky.app/settings/app-passwords, and an "Email code" field that appears when the server answers
+  `AuthFactorTokenRequired` (second Sign in sends `authFactorToken`).
+- `src/password.ts`: `createSession` (PDS from handle → DID → PDS; for an email, or when resolution fails, the
+  bsky.social entryway; the account's PDS then comes from the response's `didDoc`, or the DID), `refreshSession`
+  (refresh token as Bearer; a 400/401 ends the session as `invalid_grant`), `deleteSession`, and `pdsRequest` (Bearer;
+  400/401 `ExpiredToken`/`InvalidToken` → `needsRefresh`).
+- Storage: the same `bsky.session` key. A password session is `{ kind: "password", did, handle, pds, service,
+  accessToken, refreshToken }`; OAuth sessions have no `kind` (old ones stay valid = OAuth). `api.ts` picks Bearer or
+  DPoP in `pdsCall`, `refreshSession` in `refresh`, and `deleteSession` or `revoke` in `logout`. Old pre-OAuth sessions
+  (with `accessJwt`) are still discarded.
+- Settings was a plain `View`: with Saved posts, Feeds, … its last rows (Sign out, About) fell below an 800 pt window and
+  could not be reached. It is a `Scroll` now.
+- `nsh test App.test.tsx`: 58 tests (6 new for App Password: sign-in + Bearer, 2FA code, wrong password, email at the
+  entryway, refresh + retry, refused refresh, sign out → deleteSession).
