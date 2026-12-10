@@ -4,8 +4,8 @@ Branch: `oauth` (from `nsh-rewrite`). Repo: https://github.com/siygle/bsky-nsh
 
 ## State of the project
 
-`nsh-app/` is a standalone Native Shell (NSH 0.9) TSX app: the Bluesky client rewritten from the React Native
-app in the repo root (which is untouched). See `README.md` for features and layout.
+The repo root is a standalone Native Shell (NSH 0.9) TSX app: the Bluesky client rewritten from the React Native
+social-app. See `README.md` for features and layout.
 
 - Works: Home (Following/Discover), threads, profiles, search, grouped notifications, composer, like/repost,
   per-platform looks (`src/look.ts`): Omarchy on Linux (`src/omarchy.ts`), Material 3 on Android.
@@ -68,7 +68,7 @@ Not covered by tests: `logout()` → revoke (Settings' sign-out goes through a s
 1. ~~Host the client metadata~~ **Done (2026-12-10):** GitHub Pages on `siygle/bsky-nsh` serves branch `gh-pages`
    (orphan, only `oauth-client-metadata.json` + `.nojekyll`, commit `8264e3d9a`).
    `https://siygle.github.io/bsky-nsh/oauth-client-metadata.json` → 200, `content-type: application/json; charset=utf-8`,
-   `access-control-allow-origin: *`, body identical to `nsh-app/oauth/oauth-client-metadata.json`.
+   `access-control-allow-origin: *`, body identical to `oauth/oauth-client-metadata.json`.
 7. Try a real sign-in (needs a Bluesky account and its password/2FA typed by the owner in the browser).
 
 ### OAuth clients: production (default) and localhost development client
@@ -105,8 +105,6 @@ Settings → **Sign-in client** (shown signed out only), stored as `bsky.oauthCl
 
 ## Gotchas
 
-- Run every `nsh` command **inside `nsh-app/`** (or pass `nsh-app`). `nsh-app/package.json` must stay: without
-  it `nsh test` resolves the parent RN workspace and finds 0 tests.
 - Linux GTK host needs `webkitgtk-6.0` (not installed here): use `nsh run --target gpui`.
 - `nsh.json` has `capabilities`, so anything new the app reaches must be granted there (network is `*`;
   `openUrl` allows https/http/mailto — fine for the authorize URL).

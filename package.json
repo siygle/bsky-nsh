@@ -1,7 +1,7 @@
 {
   "name": "bluesky-nsh",
   "private": true,
-  "description": "The Bluesky app rewritten on Native Shell (NSH). Keeps nsh's tooling from resolving the parent React Native workspace.",
+  "description": "A Bluesky client on Native Shell (NSH).",
   "scripts": {
     "dev": "nsh run",
     "test": "nsh test .",

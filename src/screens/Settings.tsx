@@ -93,7 +93,7 @@ export function Settings() {
       </If>
       <Row label="Privacy policy" onPress={() => openUrl("https://bsky.social/about/support/privacy-policy")} />
       <Row label="Terms of service" onPress={() => openUrl("https://bsky.social/about/support/tos")} />
-      <Row label="Source code" detail="bluesky-social/social-app" onPress={() => openUrl("https://github.com/bluesky-social/social-app")} />
+      <Row label="Source code" detail="siygle/bsky-nsh" onPress={() => openUrl("https://github.com/siygle/bsky-nsh")} />
       <Row label="About" detail={`v${appInfo().version} · NSH on ${platform.os} · ${look()} look`} onPress={() => {}} />
       <If when={api.session()}>
         <Row label="Sign out" destructive onPress={signOut} />
