@@ -65,12 +65,43 @@ Not covered by tests: `logout()` → revoke (Settings' sign-out goes through a s
 
 ### To do
 
-1. **Host the client metadata** at exactly `CLIENT_ID` (HTTP 200, `application/json`, no redirect). Draft:
-   `oauth/oauth-client-metadata.json`. GitHub Pages is **not enabled** on the repo yet (siygle.github.io/bsky-nsh
-   404s) — needs the owner's go-ahead. If another host is used, change `CLIENT_ID`, `CALLBACK_SCHEME` and the JSON
-   together. For local dev, the spec's `http://localhost?redirect_uri=…&scope=…` client_id is an alternative
-   (loopback redirect, would need a local listener — NSH has no HTTP server API; custom scheme is simpler).
-7. Try it for real once metadata is hosted: `nsh run --target gpui` (Linux), `nsh run --target android`.
+1. ~~Host the client metadata~~ **Done (2026-12-10):** GitHub Pages on `siygle/bsky-nsh` serves branch `gh-pages`
+   (orphan, only `oauth-client-metadata.json` + `.nojekyll`, commit `8264e3d9a`).
+   `https://siygle.github.io/bsky-nsh/oauth-client-metadata.json` → 200, `content-type: application/json; charset=utf-8`,
+   `access-control-allow-origin: *`, body identical to `nsh-app/oauth/oauth-client-metadata.json`.
+7. Try a real sign-in (needs a Bluesky account and its password/2FA typed by the owner in the browser).
+
+### OAuth clients: production (default) and localhost development client
+
+The one switch is `OAUTH_CLIENT` in `src/oauth.ts` (`DEFAULT_OAUTH_CLIENT = "production"`), changed at runtime by
+Settings → **Sign-in client** (shown signed out only), stored as `bsky.oauthClient`.
+
+| | Production (default) | Localhost development client (opt-in) |
+|---|---|---|
+| `client_id` | `https://siygle.github.io/bsky-nsh/oauth-client-metadata.json` | `http://localhost?redirect_uri=http%3A%2F%2F127.0.0.1%2Fcallback&scope=atproto%20transition%3Ageneric` |
+| redirect | `io.github.siygle:/callback` (custom scheme, OS opens the app) | `http://127.0.0.1/callback` (loopback; the port is ignored by the server) |
+| callback reaches the app | yes, `UrlScheme.on("open")` | **no**: NSH has no HTTP server, so the browser shows "can't connect"; the user copies the address and pastes it on the sign-in screen (Paste / Complete sign-in) |
+| client auth | none (public client) | none (`token_endpoint_auth_method` none, public client) |
+
+- The client a sign-in uses is stored in the pending sign-in and in the session (`clientId`, `redirectUri`), so the
+  code exchange, refresh and revoke use the same `client_id`; sessions from before have none and use production.
+- Pasted links are checked: loopback `http://127.0.0.1` / `[::1]`, path `/callback`, and the `state` of the sign-in the
+  app is waiting for. A link from another attempt doesn't consume the pending sign-in.
+- Spec (https://atproto.com/specs/oauth, "Localhost Client Development"): client_id `http://localhost` with no port and
+  empty path; `redirect_uri` must be a loopback IP (`127.0.0.1` or `[::1]`), path matched, port ignored; authorization
+  servers are *encouraged* to support it, it's optional. Localhost clients are public clients, so the spec's
+  "untrusted public client" lifetimes apply: overall session and refresh-token lifetime should be limited to 2 weeks
+  (servers decide).
+
+**Real login test**
+- Production: install/run the app (`nsh run --target gpui`), Profile → Sign in → enter handle → browser opens the
+  server's page → sign in and approve → the browser redirects to `io.github.siygle:/callback?…`; the OS must hand
+  that scheme to the app (registered in `nsh.json` `schemes`; on Linux this needs the desktop entry of an installed
+  package, `nsh run` may not register it). Expect toast "Signed in as @…".
+- Localhost: Settings → Sign-in client → Localhost development client → sign in → in the browser, after approving, the
+  address bar shows `http://127.0.0.1/callback?code=…&state=…&iss=…` on an error page → copy it → app: Paste →
+  Complete sign-in.
+- Both: restart the app and check the session is restored; like/post to check token refresh (access tokens ≤ 30 min).
 
 ## Gotchas
 
