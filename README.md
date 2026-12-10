@@ -22,6 +22,19 @@ Sign in with Bluesky (AT Protocol OAuth): enter your handle or server, sign in o
 and it sends you back to the app (`io.github.siygle:/callback`). Needs the client metadata hosted (see `HANDOFF.md`).
 Signed out, the app reads the public AppView (`public.api.bsky.app`): Discover, threads, profiles and search all work.
 
+## Deck layout (desktops)
+
+On macOS, Linux and Windows the app has a second layout: **the deck**, columns side by side as in TweetDeck. Switch with
+**Deck** in the sidebar or Settings → Layout; the rail's bottom button goes back to the classic layout. The choice is
+kept (`bsky.layout`), and a main window under 900 pt shows the classic layout until it is wide again.
+
+- Columns (`src/deck.ts`, kept as `bsky.deck.columns`, up to 8): Following, Notifications, your profile, Discover,
+  Search, and any pinned feed or list. Each column header refreshes, changes width (S 320 / M 380 / L 480 pt), moves
+  left or right and removes the column. The rail scrolls to a column.
+- Columns render the app's own screens and feeds (same filters, muted words, keyboard and optimistic actions).
+- Posts, profiles and other pages open in one **detail window** (`src/Detail.tsx`) with Back / Esc; hosts without
+  windows dock it at the right of the main window.
+
 ## Platform looks
 
 The app follows each platform's own conventions (`src/look.ts`), decided at run time:
@@ -84,7 +97,9 @@ composer, video playback, push notifications, i18n (lingui), onboarding/signup.
 ## Layout
 
 ```
-App.tsx              shell: tabs, nav stacks, sidebar, FAB, toast, composer
+App.tsx              shell: tabs, nav stacks, sidebar, FAB, toast, composer; the deck when chosen
+src/Routes.tsx       route → page, shared by the tabs and the deck's detail window
+src/Deck.tsx         deck layout: rail, columns; src/deck.ts its column model; src/Detail.tsx the detail window
 src/api.ts           XRPC client (auth, refresh, reads, writes, facets, rich text segments)
 src/types.ts         lexicon types used
 src/state.ts         tabs, nav stacks, optimistic interactions, composer, unread count

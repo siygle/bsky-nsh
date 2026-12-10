@@ -1,5 +1,5 @@
 // App-wide state: tabs, navigation stacks, optimistic post interactions, the composer.
-import { setColorScheme, signal, Storage } from "nsh";
+import { platform, setColorScheme, signal, Storage } from "nsh";
 import { createNavStack, type NavStackState } from "nsh/base";
 import * as api from "./api";
 import * as oauth from "./oauth";
@@ -38,7 +38,8 @@ export const stacks: Record<Tab, NavStackState<Route>> = {
 };
 
 export const nav = () => stacks[tab()];
-export const push = (r: Route) => nav().push(r);
+/** Opens a page: on the tab showing, or in the deck's detail window. */
+export const push = (r: Route) => (deckMode() ? openDetail(r) : nav().push(r));
 export const pop = () => nav().pop();
 export const openProfile = (actor: string) => push({ name: "profile", actor });
 export const openFeed = (uri: string) => push({ name: "feed", uri });
@@ -221,4 +222,42 @@ export function setOAuthClient(kind: oauth.OAuthClientKind, save = true) {
   oauthClient.set(kind);
   oauth.setOAuthClient(kind);
   if (save) Storage.setItem(OAUTH_CLIENT_KEY, kind).catch(() => {});
+}
+
+// ---- layout: classic (tabs, one column) or the deck (columns side by side, desktops only) ----
+
+export type Layout = "classic" | "deck";
+const LAYOUT_KEY = "bsky.layout";
+/** The deck needs this much width; a narrower main window shows the classic layout, keeping the choice. */
+export const DECK_MIN_WIDTH = 900;
+export const layoutPref = signal<Layout>("classic");
+/** The main window's width (the app sets it from the main window, as other windows have sizes of their own). */
+export const mainWidth = signal(0);
+export const canDeck = () => platform.desktop && mainWidth() >= DECK_MIN_WIDTH;
+export const deckMode = () => canDeck() && layoutPref() === "deck";
+
+export async function loadLayout() {
+  const v = await Storage.getItem(LAYOUT_KEY).catch(() => null);
+  if (v === "deck") layoutPref.set("deck");
+}
+
+export function setLayout(v: Layout) {
+  layoutPref.set(v);
+  closeDetail();
+  Storage.setItem(LAYOUT_KEY, v).catch(() => {});
+}
+
+/** The deck's detail window: the pages it shows, one stack, as the tabs have. */
+export const detailStack = createNavStack<Route>([]);
+export const detailOpen = signal(false);
+
+export function openDetail(r: Route) {
+  if (detailOpen()) detailStack.push(r);
+  else detailStack.setRoutes([r]);
+  detailOpen.set(true);
+}
+
+export function closeDetail() {
+  detailOpen.set(false);
+  detailStack.setRoutes([]);
 }

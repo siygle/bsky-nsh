@@ -1,6 +1,6 @@
 // Shared building blocks: icons, avatar, buttons, headers. Each follows the platform's look (src/look.ts).
 import { Image, Text, token, View, type JSX } from "nsh";
-import { Switch } from "nsh/base";
+import { MenuItem, Switch } from "nsh/base";
 import defaultAvatar from "../assets/default-avatar.png";
 import home from "../assets/icons/home.svg";
 import homeFill from "../assets/icons/home-fill.svg";
@@ -22,11 +22,23 @@ import gear from "../assets/icons/gear.svg";
 import dots from "../assets/icons/dots.svg";
 import bookmark from "../assets/icons/bookmark.svg";
 import bookmarkFill from "../assets/icons/bookmark-fill.svg";
+import plus from "../assets/icons/plus.svg";
+import refresh from "../assets/icons/refresh.svg";
+import chevronLeft from "../assets/icons/chevron-left.svg";
+import chevronRight from "../assets/icons/chevron-right.svg";
+import trash from "../assets/icons/trash.svg";
+import check from "../assets/icons/check.svg";
+import columns from "../assets/icons/columns.svg";
+import single from "../assets/icons/single.svg";
+import compass from "../assets/icons/compass.svg";
+import hash from "../assets/icons/hash.svg";
+import list from "../assets/icons/list.svg";
 import { isMaterial, isOmarchy, pressCls, ripple } from "./look";
 
 export const icons = {
   home, homeFill, search, searchFill, bell, bellFill, person, personFill,
   heart, heartFill, repost, reply, pencil, back, close, personPlus, gear, dots, bookmark, bookmarkFill,
+  plus, refresh, chevronLeft, chevronRight, trash, check, columns, single, compass, hash, list,
 };
 export type IconName = keyof typeof icons;
 
@@ -255,4 +267,68 @@ export function ToggleRow(props: { label: string; detail?: string; checked: bool
       />
     </View>
   );
+}
+
+const tip = (label: string) => <Text class="rounded-md bg-foreground px-2 py-1 text-xs text-background">{label}</Text>;
+
+/** A compact icon button with a tooltip: quiet until hovered (the deck's column headers and rail). */
+export function IconButton(props: {
+  icon: IconName;
+  label: string;
+  onPress?: () => void;
+  size?: number;
+  iconSize?: number;
+  disabled?: boolean;
+  active?: boolean;
+  id?: string;
+}) {
+  const s = () => props.size ?? 28;
+  return (
+    <View
+      role="button"
+      accessibilityLabel={props.label}
+      testID={props.id}
+      disabled={props.disabled}
+      tooltip={tip(props.label)}
+      onPress={props.onPress}
+      classList={{ "bg-accent": !!props.active, "opacity-30": !!props.disabled }}
+      class={`items-center justify-center rounded-(--radius) ${pressCls("control")}`}
+      style={{ width: s(), height: s() }}
+    >
+      <Icon name={props.icon} size={props.iconSize ?? 16} color={String(token(props.active ? "primary" : "muted-foreground"))} />
+    </View>
+  );
+}
+
+/** Popup menus (`Menu`'s `popupClass`): a bordered card on the app's tokens. */
+export const MENU_POPUP = "min-w-[210px] rounded-(--radius-card) border border-border bg-background p-1 shadow-lg";
+
+export function MenuEntry(props: { label: string; icon?: IconName; onSelect: () => void; checked?: boolean; destructive?: boolean; disabled?: boolean; hint?: string }) {
+  return (
+    <MenuItem
+      onSelect={props.onSelect}
+      checked={props.checked}
+      destructive={props.destructive}
+      disabled={props.disabled}
+      accessibilityLabel={props.label}
+      class="flex-row items-center gap-2.5 rounded-(--radius) px-2.5 py-1.5 hover:bg-muted disabled:opacity-40"
+    >
+      <View class="w-4 items-center">
+        <If when={props.icon}>{(i) => <Icon name={i()} size={15} color={String(token(props.destructive ? "destructive" : "muted-foreground"))} />}</If>
+        <If when={props.checked && !props.icon}>
+          <Icon name="check" size={15} color={String(token("primary"))} />
+        </If>
+      </View>
+      <Text classList={{ "text-destructive": !!props.destructive, "text-foreground": !props.destructive }} class="line-clamp-1 flex-1 text-sm">
+        {props.label}
+      </Text>
+      <If when={props.hint}>
+        <Text class="text-xs text-muted-foreground">{props.hint}</Text>
+      </If>
+    </MenuItem>
+  );
+}
+
+export function MenuLabel(props: { children: JSX.Element }) {
+  return <Text class="px-2.5 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{props.children}</Text>;
 }

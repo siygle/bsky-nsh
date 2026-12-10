@@ -228,3 +228,25 @@ App Password sign-in (alongside OAuth):
   could not be reached. It is a `Scroll` now.
 - `nsh test App.test.tsx`: 58 tests (6 new for App Password: sign-in + Bearer, 2FA code, wrong password, email at the
   entryway, refresh + retry, refused refresh, sign out → deleteSession).
+
+## Deck layout (merged from the deck spike)
+
+The repo was one app plus `deck-spike/`, a multi-column prototype on fake data. They are one app now (repo root):
+the deck is a second layout of the real app on desktops, on real data. `deck-spike/` is deleted; its code stays in git
+history (`0989868`) for what isn't ported yet.
+
+- `src/state.ts`: `layoutPref` (`bsky.layout`), `mainWidth` (the main window's content width), `canDeck()` (desktop,
+  ≥ 900 pt), `deckMode()`. In deck mode `push()` opens the route in the detail window (`detailStack`) instead of the
+  hidden tab stack, so every existing link (posts, profiles, people, Settings pages) works unchanged.
+- `src/Routes.tsx`: the route → page switch, moved out of `App.tsx`, used by the tabs and the detail window.
+- `src/deck.ts` / `src/Deck.tsx`: columns (`timeline`, `feed`, `list`, `notifications`, `search`, `profile`), persisted;
+  timeline/feed/list columns use Home's `feedPager` (same filters and muted words). Columns that need an account show
+  the sign-in screen when signed out. Refresh and sign-in/out remount a column's content.
+- `src/Detail.tsx`: `<Window id="detail">` controlled by `detailOpen`; falls back to a docked panel where windows aren't
+  available.
+- Tests: 4 deck tests in `App.test.tsx` (62 total); `Look.test.tsx --target gpui` also screenshots the deck, a column
+  menu and the detail window.
+
+Not ported from the spike: the composer as its own window, image/video attach and paste in the composer (needs #10's
+binary `uploadBlob` body), "always open a new detail window", the debug strip, j/k across deck columns.
+

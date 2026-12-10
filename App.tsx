@@ -3,9 +3,9 @@
 //  - Linux on Omarchy: the desktop's theme, font and rounding, live; keyboard first; an icon rail when narrow.
 //  - Android: Material 3: the system navigation bar, a FAB, snackbars, ripples, haptics.
 //  - elsewhere: the original Bluesky look.
-import { Image, keymap, mount, platform, Text, UrlScheme, View, windowSize } from "nsh";
+import { effect, Image, keymap, mount, platform, Text, UrlScheme, View, windowSize } from "nsh";
 import { Dialog, NavPage, NavStack } from "nsh/base";
-import { Window } from "nsh/desktop";
+import { currentWindow, Window } from "nsh/desktop";
 import { Icon as TabIcon, TabBar } from "nsh/mobile";
 import * as api from "./src/api";
 import { Composer } from "./src/Composer";
@@ -14,22 +14,18 @@ import { activeTarget, helpOpen, SHORTCUTS } from "./src/keys";
 import { isDesktop, isMaterial, isOmarchy, look, ripple } from "./src/look";
 import { followOmarchy } from "./src/omarchy";
 import { cycleHomeFeed } from "./src/screens/Home";
-import { EditProfile } from "./src/screens/EditProfile";
 import { Home } from "./src/screens/Home";
-import { Languages } from "./src/screens/Languages";
 import { loadLanguages } from "./src/languages";
-import { ListPage } from "./src/screens/Lists";
-import { FeedPage, Feeds } from "./src/screens/Feeds";
 import { Login } from "./src/screens/Login";
 import { Notifications } from "./src/screens/Notifications";
-import { FollowingFeedPrefs, MutedWords, ThreadPrefs } from "./src/screens/Preferences";
-import { People, PEOPLE_TITLES, Quotes, Saved } from "./src/screens/People";
 import { Profile } from "./src/screens/Profile";
 import { Search } from "./src/screens/Search";
-import { Settings } from "./src/screens/Settings";
-import { Thread } from "./src/screens/Thread";
+import { RouteView, titleOf } from "./src/Routes";
+import { Deck } from "./src/Deck";
+import { DetailHost } from "./src/Detail";
+import { loadColumns } from "./src/deck";
 import {
-  composer, loadAppearance, loadOAuthClient, openComposer, pollUnread, pop, searchFocus, selectTab, showToast, stacks, tab, TABS, toast,
+  canDeck, composer, deckMode, loadAppearance, loadLayout, loadOAuthClient, mainWidth, setLayout, openComposer, pollUnread, pop, searchFocus, selectTab, showToast, stacks, tab, TABS, toast,
   toggleLike, toggleRepost, unread, type Route, type Tab,
 } from "./src/state";
 import { tabSvgs } from "./src/tabIcons";
@@ -49,43 +45,6 @@ const TAB_META: Record<Tab, { label: string; icon: IconName; active: IconName; k
   profile: { label: "Profile", icon: "person", active: "personFill", key: "4" },
 };
 
-function titleOf(t: Tab, r: Route) {
-  switch (r.name) {
-    case "root":
-      return TAB_META[t].label;
-    case "profile":
-      return "Profile";
-    case "thread":
-      return "Post";
-    case "search":
-      return r.q;
-    case "settings":
-      return "Settings";
-    case "people":
-      return PEOPLE_TITLES[r.kind];
-    case "quotes":
-      return "Quotes";
-    case "saved":
-      return "Saved posts";
-    case "editProfile":
-      return "Edit profile";
-    case "feedPrefs":
-      return "Following feed";
-    case "threadPrefs":
-      return "Threads";
-    case "languages":
-      return "Languages";
-    case "mutedWords":
-      return "Muted words & tags";
-    case "list":
-      return "List";
-    case "feed":
-      return "Feed";
-    case "feeds":
-      return "Feeds";
-  }
-}
-
 function RootScreen(props: { tab: Tab }) {
   switch (props.tab) {
     case "home":
@@ -100,7 +59,7 @@ function RootScreen(props: { tab: Tab }) {
 }
 
 function Page(props: { tab: Tab; route: Route; depth: () => number }) {
-  const title = titleOf(props.tab, props.route);
+  const title = props.route.name === "root" ? TAB_META[props.tab].label : titleOf(props.route);
   const r = props.route;
   // Lists on this page take the keyboard only while it is the top page of the tab showing.
   const active = () => tab() === props.tab && stacks[props.tab].routes().length - 1 === props.depth();
@@ -115,39 +74,7 @@ function Page(props: { tab: Tab; route: Route; depth: () => number }) {
       class="flex-1 bg-background"
     >
       <PageActive.Provider value={active}>
-        {r.name === "root" ? (
-          <RootScreen tab={props.tab} />
-        ) : r.name === "profile" ? (
-          <Profile actor={r.actor} />
-        ) : r.name === "thread" ? (
-          <Thread uri={r.uri} />
-        ) : r.name === "search" ? (
-          <Search initialQuery={r.q} />
-        ) : r.name === "people" ? (
-          <People kind={r.kind} subject={r.subject} />
-        ) : r.name === "quotes" ? (
-          <Quotes uri={r.uri} />
-        ) : r.name === "saved" ? (
-          <Saved />
-        ) : r.name === "editProfile" ? (
-          <EditProfile displayName={r.displayName} description={r.description} />
-        ) : r.name === "feedPrefs" ? (
-          <FollowingFeedPrefs />
-        ) : r.name === "threadPrefs" ? (
-          <ThreadPrefs />
-        ) : r.name === "languages" ? (
-          <Languages />
-        ) : r.name === "mutedWords" ? (
-          <MutedWords />
-        ) : r.name === "list" ? (
-          <ListPage uri={r.uri} />
-        ) : r.name === "feed" ? (
-          <FeedPage uri={r.uri} />
-        ) : r.name === "feeds" ? (
-          <Feeds />
-        ) : (
-          <Settings />
-        )}
+        {r.name === "root" ? <RootScreen tab={props.tab} /> : <RouteView route={r} />}
       </PageActive.Provider>
     </NavPage>
   );
@@ -228,6 +155,23 @@ function Sidebar() {
           </If>
         </View>
       </View>
+      <If when={canDeck()}>
+        <View
+          role="button"
+          accessibilityLabel="Deck layout"
+          testID="deck-layout"
+          onPress={() => setLayout("deck")}
+          classList={{ "rounded-(--radius) px-3 py-2": isOmarchy(), "rounded-xl px-3 py-2.5": !isOmarchy(), "justify-center": !railLabels() }}
+          class="mt-1 flex-row items-center gap-3 hover:bg-muted active:bg-muted"
+        >
+          <Icon name="columns" size={isOmarchy() ? 18 : 24} />
+          <If when={railLabels()}>
+            <Text classList={{ "text-sm": isOmarchy(), "text-lg": !isOmarchy() }} class="line-clamp-1 flex-1 text-foreground">
+              Deck
+            </Text>
+          </If>
+        </View>
+      </If>
       <If when={isOmarchy() && railLabels()}>
         <View class="mt-auto mb-3 flex-row items-center gap-2 px-3">
           <Kbd keys="?" />
@@ -399,9 +343,21 @@ function App() {
   api.restoreSession().then(pollUnread);
   setInterval(pollUnread, 60_000);
   bindKeys();
+  loadLayout();
+  loadColumns();
+  // The deck follows the main window's width (the detail window has its own).
+  const win = currentWindow();
+  effect(() => mainWidth.set(win.state()?.contentBounds.size.width ?? windowSize().width));
 
   return (
     <View class="flex-1 flex-row bg-background" testID={`look-${look()}`}>
+      <If when={deckMode()}>
+        <If when={api.sessionReady()}>
+          <Deck />
+        </If>
+        <DetailHost />
+      </If>
+      <If when={!deckMode()}>
       <If when={showRail()}>
         <Sidebar />
       </If>
@@ -439,6 +395,7 @@ function App() {
 
       <If when={!showRail() && !onSettings()}>
         <Fab />
+      </If>
       </If>
       <Toast />
       <Composer />

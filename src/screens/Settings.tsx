@@ -1,7 +1,7 @@
 import { appInfo, openUrl, platform, Scroll, Text, View } from "nsh";
 import { AlertDialog } from "nsh/base";
 import * as api from "../api";
-import { appearance, oauthClient, pollUnread, push, setAppearance, setOAuthClient, stacks, tab, type Appearance } from "../state";
+import { appearance, canDeck, layoutPref, oauthClient, setLayout, pollUnread, push, setAppearance, setOAuthClient, stacks, tab, type Appearance } from "../state";
 import { Avatar } from "../ui";
 import { isOmarchy, look, pressCls, ripple } from "../look";
 
@@ -77,6 +77,13 @@ export function Settings() {
       </If>
       <If when={!isOmarchy()}>
         <Row label="Appearance" detail={APPEARANCES[appearance()]} onPress={chooseAppearance} />
+      </If>
+      <If when={canDeck()}>
+        <Row
+          label="Layout"
+          detail={layoutPref() === "deck" ? "Deck · Switch to classic" : "Classic · Switch to deck"}
+          onPress={() => setLayout(layoutPref() === "deck" ? "classic" : "deck")}
+        />
       </If>
       <Row label="Languages" onPress={() => push({ name: "languages" })} />
       <If when={!api.session()}>

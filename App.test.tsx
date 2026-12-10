@@ -1351,3 +1351,79 @@ test("App Password: a refused refresh signs out; sign out calls deleteSession", 
   await b.waitUntil(() => log.deleted.length === 1);
   expect(hdr(log.deleted[0], "Authorization")).toBe("Bearer ref-1");
 });
+
+// ---- deck layout (desktops, wide windows) ----
+
+test("deck: switching from the sidebar shows the default columns, signed out Discover loads and Following asks to sign in", async () => {
+  const app = await open("./App.tsx", { network, platform: "linux", width: 1400, height: 800 });
+  await app.press("id:deck-layout");
+  await app.waitFor("id:deck");
+  expect(app.texts()).toContain("Following");
+  expect(app.texts()).toContain("Notifications");
+  await app.waitFor("text:Hello from post 1 #nsh");
+  expect(app.texts()).toContain("Sign in to Bluesky");
+  expect(app.storage()["bsky.layout"]).toBe("deck");
+});
+
+test("deck: columns load the account's timeline and notifications; a post opens in the detail window", async () => {
+  const thread = { thread: { $type: "app.bsky.feed.defs#threadViewPost", post: postBy(bob, 7, "Thread root by Bob").post, replies: [] } };
+  const { app, called } = await signedIn(
+    {
+      "app.bsky.feed.getTimeline": () => ({ feed: [postBy(bob, 7, "Thread root by Bob")] }),
+      "app.bsky.notification.listNotifications": () => ({
+        notifications: [{ uri: "at://did:plc:bob/app.bsky.graph.follow/f1", cid: "f", author: bob, reason: "follow", record: {}, isRead: false, indexedAt: new Date().toISOString() }],
+      }),
+      "app.bsky.feed.getPostThread": () => thread,
+    },
+    { storage: { "bsky.layout": "deck" } },
+  );
+  await app.setViewport(1400, 800);
+  await app.waitFor("id:deck");
+  await app.waitFor("text:Thread root by Bob");
+  await app.waitUntil(() => called("app.bsky.notification.listNotifications").length > 0);
+  await app.press("text:Thread root by Bob >> nth=0");
+  await app.waitUntil(() => called("app.bsky.feed.getPostThread").length > 0);
+  await app.waitFor("id:detail");
+  expect(app.windowIds()).toContain("detail");
+  // The columns stay where they were.
+  expect(app.shows("id:deck")).toBe(true);
+});
+
+test("deck: add, move and remove columns; the columns are kept across launches", async () => {
+  const app = await open("./App.tsx", { network, platform: "linux", width: 1400, height: 800, storage: { "bsky.layout": "deck" } });
+  await app.waitFor("id:deck");
+  await app.press("id:rail-add");
+  await app.press("role:menuitem[Search]");
+  const saved = () => JSON.parse(app.storage()["bsky.deck.columns"] ?? "[]") as { id: string; kind: string }[];
+  await app.waitUntil(() => saved().length === 4);
+  expect(saved().map((c) => c.kind)).toEqual(["timeline", "notifications", "feed", "search"]);
+  const search = saved()[3].id;
+  await app.press(`id:menu-${search}`);
+  await app.press("role:menuitem[Move left]");
+  expect(saved().map((c) => c.kind)).toEqual(["timeline", "notifications", "search", "feed"]);
+  await app.press(`id:width-${search}`);
+  expect(saved().find((c) => c.id === search)).toMatchObject({ width: "L" });
+  await app.press(`id:menu-${search}`);
+  await app.press("role:menuitem[Remove column]");
+  expect(saved().map((c) => c.kind)).toEqual(["timeline", "notifications", "feed"]);
+
+  const again = await open("./App.tsx", { network, platform: "linux", width: 1400, height: 800, storage: app.storage() });
+  await again.waitFor("id:deck");
+  expect(again.count("id:rail >> role:button")).toBeGreaterThan(0);
+  expect(again.shows(`id:col-${saved()[0].id}`)).toBe(true);
+});
+
+test("deck: a narrow window shows the classic layout and keeps the choice; phones never show the deck", async () => {
+  const app = await open("./App.tsx", { network, platform: "linux", width: 1400, height: 800, storage: { "bsky.layout": "deck" } });
+  await app.waitFor("id:deck");
+  await app.setViewport(700, 800);
+  await app.waitUntil(() => !app.shows("id:deck"));
+  await app.waitFor("text:Hello from post 1 #nsh");
+  expect(app.storage()["bsky.layout"]).toBe("deck");
+  await app.setViewport(1400, 800);
+  await app.waitFor("id:deck");
+
+  const phone = await open("./App.tsx", { network, platform: "android", storage: { "bsky.layout": "deck" } });
+  await phone.waitFor("text:Hello from post 1 #nsh");
+  expect(phone.shows("id:deck")).toBe(false);
+});

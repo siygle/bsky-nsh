@@ -17,9 +17,27 @@ export interface HomeTab {
   list?: string;
 }
 
-const FOLLOWING: HomeTab = { id: "following", label: "Following" };
-const DISCOVER: HomeTab = { id: "discover", label: "Discover", feed: api.DISCOVER_FEED };
-const keyOf = (i: T.FeedViewPost) => i.post.uri + (i.reason?.by?.did ?? "");
+export const FOLLOWING: HomeTab = { id: "following", label: "Following" };
+export const DISCOVER: HomeTab = { id: "discover", label: "Discover", feed: api.DISCOVER_FEED };
+export const feedKey = (i: T.FeedViewPost) => i.post.uri + (i.reason?.by?.did ?? "");
+
+/** The pages of a Home feed: the timeline with the Following feed's filters, a feed generator or a list; muted words hidden. */
+export function feedPager(t: { feed?: string; list?: string }) {
+  return createPager<T.FeedViewPost>(async (cursor) => {
+    if (t.feed || t.list) {
+      const [page] = await Promise.all([t.list ? api.getListFeed(t.list, cursor) : api.getFeed(t.feed!, cursor), loadPreferences().catch(() => [])]);
+      return { items: withoutMutedWords(page.feed, api.session()?.did), cursor: page.cursor };
+    }
+    await loadPreferences().catch(() => []);
+    // A page the filters empty would end the list: read on, a few pages at most.
+    for (let n = 0; ; n++) {
+      const page = await api.getTimeline(cursor);
+      const items = withoutMutedWords(tuneTimeline(page.feed, homeFeedPref(), api.session()?.did), api.session()?.did);
+      if (items.length || !page.cursor || n === 2) return { items, cursor: page.cursor };
+      cursor = page.cursor;
+    }
+  }, feedKey);
+}
 
 /** The account's pinned feeds, in its order (`savedFeedsPrefV2`), as the official app's Home tabs.
  *  Feeds and lists that don't load are dropped. */
@@ -67,23 +85,7 @@ export function Home() {
   const pagers = new Map<string, Pager<T.FeedViewPost>>();
   const pagerOf = (t: HomeTab) => {
     let p = pagers.get(t.id);
-    if (!p) {
-      p = createPager<T.FeedViewPost>(async (cursor) => {
-        if (t.feed || t.list) {
-          const [page] = await Promise.all([t.list ? api.getListFeed(t.list, cursor) : api.getFeed(t.feed!, cursor), loadPreferences().catch(() => [])]);
-          return { items: withoutMutedWords(page.feed, api.session()?.did), cursor: page.cursor };
-        }
-        await loadPreferences().catch(() => []);
-        // A page the filters empty would end the list: read on, a few pages at most.
-        for (let n = 0; ; n++) {
-          const page = await api.getTimeline(cursor);
-          const items = withoutMutedWords(tuneTimeline(page.feed, homeFeedPref(), api.session()?.did), api.session()?.did);
-          if (items.length || !page.cursor || n === 2) return { items, cursor: page.cursor };
-          cursor = page.cursor;
-        }
-      }, keyOf);
-      pagers.set(t.id, p);
-    }
+    if (!p) pagers.set(t.id, (p = feedPager(t)));
     return p;
   };
   // The first feed shows, as the official app's, until the user picks one.
@@ -112,7 +114,7 @@ export function Home() {
             <PagedList
               pager={pagerOf(t())}
               testID={t().list ? `list-${t().list}` : t().feed ? (t().id === DISCOVER.id ? "discover-feed" : `feed-${t().feed}`) : "following-feed"}
-              keyOf={keyOf}
+              keyOf={feedKey}
               visible={() => current() === t().id}
               onOpen={(i) => openThread(i.post.uri)}
               postOf={(i) => i.post}
